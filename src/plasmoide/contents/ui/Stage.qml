@@ -9,12 +9,15 @@ import org.kde.plasma.plasma5support as P5Support
 Window {
     id: win
     property string scriptDir: ""
+    property var targetScreen: null
+    property var pinFn: null
+    property bool _screenReady: false
     property var groups: []                 // [{app, icon, wins: [{row, uuid, ratio}]}]
     property var hidden_: []                 // todas las guardadas, quepan o no en la columna
     readonly property int strip: 184
 
     transientParent: null
-    visible: true
+    visible: _screenReady
     color: "transparent"
     flags: Qt.FramelessWindowHint
     // sin ventanas encima se queda a la vista; si una la tapa (maximizada), se esconde
@@ -91,7 +94,7 @@ Window {
 
     P5Support.DataSource { id: exec; engine: "executable"; onNewData: (source, data) => disconnectSource(source) }
     function guion(on) { exec.connectSource("sh '" + scriptDir.replace(/'/g, "'\\''") + "/stage.sh' " + on + " # " + Date.now()) }
-    Component.onCompleted: { guion("on"); Qt.callLater(rebuild) }
+    Component.onCompleted: { if (pinFn) pinFn(win, targetScreen); _screenReady = true; guion("on"); Qt.callLater(rebuild) }
     // al apagarlo, las ventanas guardadas se quedan minimizadas: vuelven desde el dock cuando quieras
     function stop() { guion("off"); visible = false }
     HoverHandler { id: hover }

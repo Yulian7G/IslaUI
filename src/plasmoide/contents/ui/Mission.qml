@@ -7,6 +7,8 @@ import org.kde.taskmanager as TaskManager
 
 Window {
     id: win
+    property var targetScreen: null
+    property var pinFn: null
     property bool open: false
     property real p: 0                     // 0: cada ventana en su sitio · 1: repartidas
     Behavior on p { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
@@ -22,6 +24,7 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: open ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
+    Component.onCompleted: if (pinFn) pinFn(win, targetScreen)
 
     function toggle() { if (open) close(); else show_() }
     function show_() {

@@ -11,6 +11,7 @@ Window {
     id: g
     property var host: null
     property string scriptDir: ""
+    Component.onCompleted: if (host && host.pinScreen) host.pinScreen(g)
     property var all: []                    // de la más antigua a la más reciente, como en Fotos
     property var trash: []
     property var albums: []

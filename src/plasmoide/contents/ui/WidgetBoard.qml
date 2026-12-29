@@ -217,10 +217,15 @@ Item {
             property real reach: 0
             readonly property int slack: 24        // margen para el rebote, a cada lado
             onGoalChanged: { reach = Math.max(reach, Math.ceil(goal * 1.12) + 8); go.restart(); settle.restart() }
-            Component.onCompleted: { reach = Math.ceil(goal); aside = goal }
+            Component.onCompleted: {
+                if (board.host && board.host.pinScreen) board.host.pinScreen(w)
+                _screenReady = true
+                reach = Math.ceil(goal); aside = goal
+            }
             Timer { id: settle; interval: 950; onTriggered: w.reach = Math.ceil(w.goal) }
             transientParent: null
-            visible: !editor.visible
+            property bool _screenReady: false
+            visible: _screenReady && !editor.visible
             onVisibleChanged: if (visible) appear.restart()
             color: "transparent"
             flags: Qt.FramelessWindowHint
@@ -257,6 +262,7 @@ Item {
         LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
         LayerShell.Window.exclusionZone: -1
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+        Component.onCompleted: if (board.host && board.host.pinScreen) board.host.pinScreen(editor)
         onVisibleChanged: if (visible) requestActivate()
         Shortcut { sequence: "Escape"; onActivated: board.editing = false }
         Rectangle { anchors.fill: parent; color: "black"; opacity: 0.18 * Math.min(1, board.reveal) }

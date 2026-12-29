@@ -110,6 +110,7 @@ Item {
         LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
         LayerShell.Window.exclusionZone: -1
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        Component.onCompleted: if (root_.host && root_.host.pinScreen) root_.host.pinScreen(fly)
 
         Rectangle { id: dim; anchors.fill: parent; color: "black"; opacity: 0 }
         // La tarjeta (esquinas y halo) se dibuja UNA vez fuera de pantalla y se guarda como foto. Durante
@@ -206,6 +207,7 @@ Item {
         LayerShell.Window.anchors: LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorRight
         LayerShell.Window.exclusionZone: -1
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        Component.onCompleted: if (root_.host && root_.host.pinScreen) root_.host.pinScreen(thumb)
 
         Item {
             id: card

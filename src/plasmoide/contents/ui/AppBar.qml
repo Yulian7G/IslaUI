@@ -246,7 +246,12 @@ Item {
         id: about
         active: false
         source: "About.qml"
-        onLoaded: { item.scriptDir = ab.scriptDir; item.open() }
+        onLoaded: {
+            item.scriptDir = ab.scriptDir
+            item.targetScreen = ab.Window.window ? (ab.Window.window.targetScreen || ab.Window.window.screen) : null
+            item.pinFn = ab.Window.window ? ab.Window.window.pinFn : null
+            item.open()
+        }
         Connections {
             target: about.item
             function onMoreInfo() { ab.start("kinfocenter") }

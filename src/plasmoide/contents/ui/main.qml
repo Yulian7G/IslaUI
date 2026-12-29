@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Shapes
 import QtQml
+import QtCore
 import QtQuick.Controls as QQC
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
@@ -28,6 +29,36 @@ PlasmoidItem {
     property bool ccOpen: false
 
     readonly property string scriptDir: Qt.resolvedUrl("../scripts").toString().replace("file://", "")
+    readonly property var targetScreen: {
+        var screens = Qt.application.screens
+        if (!screens || screens.length === 0) return null
+        var sg = Plasmoid.containment ? Plasmoid.containment.screenGeometry : null
+        if (sg && sg.width > 0) {
+            for (var i = 0; i < screens.length; i++) {
+                var s = screens[i]
+                if (Math.abs(s.virtualX - sg.x) < 2 && Math.abs(s.virtualY - sg.y) < 2
+                        && Math.abs(s.width - sg.width) < 2 && Math.abs(s.height - sg.height) < 2)
+                    return s
+            }
+            for (var j = 0; j < screens.length; j++) {
+                if (Math.abs(screens[j].width - sg.width) < 2 && Math.abs(screens[j].height - sg.height) < 2)
+                    return screens[j]
+            }
+        }
+        return screens[0]
+    }
+    Loader {
+        id: screenBlur
+        source: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/dynamic-island/blur/BlurImpl.qml"
+    }
+    function pinScreen(win, customScreen) {
+        if (!win) return
+        var s = customScreen || root.targetScreen
+        if (!s) return
+        win.screen = s
+        if (screenBlur.status === Loader.Ready && screenBlur.item && typeof screenBlur.item.pinScreen === "function")
+            screenBlur.item.pinScreen(win, s.name)
+    }
 
     // Limpieza única: si una versión anterior dejó el panel con la ocultación desactivada, se restaura
     Component.onCompleted: {
@@ -89,7 +120,7 @@ PlasmoidItem {
         id: mission
         active: false
         source: "Mission.qml"
-        onLoaded: item.show_()
+        onLoaded: { item.targetScreen = root.targetScreen; item.pinFn = root.pinScreen; item.show_() }
         onStatusChanged: if (status === Loader.Error) console.warn("IslaUI: no se pudo cargar Mission Control")
     }
     function toggleMission() { if (mission.item) mission.item.toggle(); else mission.active = true }
@@ -98,7 +129,7 @@ PlasmoidItem {
         id: stage
         readonly property bool wanted: root.prefs.stage === true
         onWantedChanged: {
-            if (wanted) setSource("Stage.qml", { "scriptDir": root.scriptDir })
+            if (wanted) setSource("Stage.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
             else if (item) { item.stop(); stageOff.restart() }
         }
     }
@@ -1820,7 +1851,7 @@ PlasmoidItem {
     // Faro ocupa el lugar de KRunner; si no carga, KRunner vuelve
     Loader {
         id: spotlight
-        Component.onCompleted: setSource("Spotlight.qml", { "scriptDir": root.scriptDir })
+        Component.onCompleted: setSource("Spotlight.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
         onStatusChanged: if (status === Loader.Error) spotlightWait.connectSource("sh \"" + root.scriptDir + "/spotlight-atajo.sh\" quitar")
     }
     // el asistente
@@ -1884,14 +1915,14 @@ PlasmoidItem {
     Plasmoid.backgroundHints: barMode ? PlasmaCore.Types.NoBackground : PlasmaCore.Types.DefaultBackground
     Loader {
         id: barLoader
-        Component.onCompleted: if (root.barMode) setSource("Bar.qml", { "island": islandComp })
+        Component.onCompleted: if (root.barMode) setSource("Bar.qml", { "island": islandComp, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
         onStatusChanged: if (status === Loader.Error) console.warn("DynamicIsland: no se pudo crear la barra")
     }
 
     // Dock propio (abajo). Si fallara, la barra sigue funcionando
     Loader {
         id: dockLoader
-        Component.onCompleted: if (root.barMode) setSource("Dock.qml", { "scriptDir": root.scriptDir })
+        Component.onCompleted: if (root.barMode) setSource("Dock.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
         onStatusChanged: if (status === Loader.Error) console.warn("DynamicIsland: no se pudo crear el dock")
     }
     // en el modo de edición de Plasma el dock se quita para no tapar sus ajustes

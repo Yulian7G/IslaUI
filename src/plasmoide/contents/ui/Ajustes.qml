@@ -9,6 +9,7 @@ Window {
     id: win
     property string scriptDir: ""
     property var host: null
+    Component.onCompleted: if (host && host.pinScreen) host.pinScreen(win)
     property var o: ({})
     property string aviso: ""
     property string pagina: ""

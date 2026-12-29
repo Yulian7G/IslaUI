@@ -8,9 +8,10 @@ Window {
     property string corner: "tl"        // tl tr bl br
     property string action: "nada"
     property var host: null
+    property bool _screenReady: false
 
     transientParent: null
-    visible: action !== "nada"
+    visible: _screenReady && action !== "nada"
     color: "transparent"
     flags: Qt.FramelessWindowHint
     width: 3; height: 3
@@ -20,6 +21,7 @@ Window {
                              | (corner.charAt(1) === "l" ? LayerShell.Window.AnchorLeft : LayerShell.Window.AnchorRight)
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+    Component.onCompleted: { if (host && host.pinScreen) host.pinScreen(win); _screenReady = true }
 
     Item {
         anchors.fill: parent

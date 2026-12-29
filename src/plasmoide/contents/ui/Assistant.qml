@@ -55,6 +55,7 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: open ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
+    Component.onCompleted: if (host && host.pinScreen) host.pinScreen(win)
 
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
     property int n: 0

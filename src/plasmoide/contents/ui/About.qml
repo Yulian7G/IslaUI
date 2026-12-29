@@ -8,7 +8,10 @@ import org.kde.plasma.plasma5support as P5Support
 Window {
     id: win
     property string scriptDir: ""
+    property var targetScreen: null
+    property var pinFn: null
     property var info: ({})
+    Component.onCompleted: if (pinFn) pinFn(win, targetScreen)
     signal moreInfo()
     title: "Acerca de este equipo"
     width: 640

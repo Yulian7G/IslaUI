@@ -8,6 +8,8 @@ import org.kde.layershell as LayerShell
 Window {
     id: bar
     property Component island
+    property var targetScreen: null
+    property var pinFn: null
     readonly property int barH: 44
     // geometría que usa la isla para colocar sus menús y ventanas
     readonly property var geo: ({ x: Screen.virtualX, y: Screen.virtualY, width: Screen.width, height: barH, screenH: Screen.height })
@@ -26,7 +28,10 @@ Window {
     LayerShell.Window.exclusionZone: 0
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     // primero la sombra, para que quede debajo de los iconos
-    Component.onCompleted: { rest(); shadeWin.visible = true; visible = true }
+    Component.onCompleted: {
+        if (pinFn) { pinFn(bar, targetScreen); pinFn(shadeWin, targetScreen) }
+        rest(); shadeWin.visible = true; visible = true
+    }
     onRaisedChanged: requestUpdate()
 
     // Sombra del escritorio: más alta que la barra y con caída curva, para que no se vea dónde termina.
@@ -121,6 +126,7 @@ Window {
 
     // franja de 2 px pegada al borde, siempre encima de las ventanas normales (no de las de pantalla completa)
     Window {
+        id: stripWin
         transientParent: null
         width: Screen.width
         height: 2
@@ -131,7 +137,7 @@ Window {
         LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
         LayerShell.Window.exclusionZone: -1
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-        Component.onCompleted: visible = true
+        Component.onCompleted: { if (bar.pinFn) bar.pinFn(stripWin, bar.targetScreen); visible = true }
         Item { anchors.fill: parent; HoverHandler { id: stripHover } }
     }
     // El puntero se vigila en el contenedor de todo: si estuviera en una capa aparte, al pasar sobre

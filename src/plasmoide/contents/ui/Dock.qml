@@ -10,6 +10,8 @@ import org.kde.plasma.plasma5support as P5Support
 Window {
     id: dock
     property string scriptDir: ""
+    property var targetScreen: null
+    property var pinFn: null
 
     property var prefs: ({})              // Ajustes de IslaUI
     readonly property real base: Math.round(Math.max(36, Math.min(prefs.dockTamano || 52, (Screen.width - 160) / Math.max(1, count) - gap)))
@@ -40,6 +42,7 @@ Window {
     LayerShell.Window.exclusionZone: 0
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     visible: enabledByUser && !editing
+    Component.onCompleted: if (pinFn) pinFn(dock, targetScreen)
 
     // ---- órdenes y estado guardado ----
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
@@ -527,6 +530,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
         LayerShell.Window.anchors: LayerShell.Window.AnchorBottom
         LayerShell.Window.exclusionZone: 0
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        Component.onCompleted: if (dock.pinFn) dock.pinFn(pad, dock.targetScreen)
         Item {
             anchors.fill: parent
             HoverHandler {
@@ -582,6 +586,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
         LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
         LayerShell.Window.exclusionZone: 0
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        Component.onCompleted: if (dock.pinFn) dock.pinFn(menu, dock.targetScreen)
         function show(slot) {
             var r = dock.menuFor(slot)
             if (r.length === 0) return

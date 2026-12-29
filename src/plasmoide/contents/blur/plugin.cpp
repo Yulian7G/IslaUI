@@ -1,16 +1,47 @@
 // Pide a KWin el desenfoque solo detrás de las piezas de cristal de una ventana.
 #include <KWindowEffects>
+#include <QGuiApplication>
 #include <QPainterPath>
 #include <QQmlExtensionPlugin>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegion>
+#include <QScreen>
+#include <QWindow>
+#include <cstring>
 #include <qqml.h>
 
 class Blur : public QObject
 {
     Q_OBJECT
 public:
+    // Fija la ventana (y su superficie wl-layer-shell si aplica) al monitor indicado por nombre.
+    Q_INVOKABLE void pinScreen(QObject *obj, const QString &screenName)
+    {
+        auto *win = qobject_cast<QWindow *>(obj);
+        if (!win || screenName.isEmpty())
+            return;
+        QScreen *target = nullptr;
+        for (QScreen *s : QGuiApplication::screens()) {
+            if (s && s->name() == screenName) {
+                target = s;
+                break;
+            }
+        }
+        if (!target)
+            return;
+        win->setScreen(target);
+        for (QObject *child : win->children()) {
+            if (child && std::strcmp(child->metaObject()->className(), "LayerShellQt::Window") == 0) {
+                if (child->metaObject()->indexOfProperty("wantsToBeOnActiveScreen") >= 0)
+                    child->setProperty("wantsToBeOnActiveScreen", false);
+                else if (child->metaObject()->indexOfProperty("screenConfiguration") >= 0)
+                    child->setProperty("screenConfiguration", 0);
+                child->setProperty("screen", QVariant::fromValue(target));
+            }
+        }
+    }
+
     // cada elemento: [x, y, ancho, alto, radio, recorteX, recorteY, recorteAncho, recorteAlto]
     Q_INVOKABLE void apply(QQuickItem *item, const QVariantList &rects)
     {

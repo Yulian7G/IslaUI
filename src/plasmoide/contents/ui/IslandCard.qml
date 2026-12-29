@@ -31,6 +31,7 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+    Component.onCompleted: if (host && host.pinScreen) host.pinScreen(win)
 
     readonly property color ink: Kirigami.Theme.textColor
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
@@ -88,6 +89,7 @@ Window {
     // clic fuera: el temporizador se cierra con cualquier clic; IslaDrop solo al tocar el escritorio,
     // para poder arrastrar archivos desde una ventana sin que se cierre
     Window {
+        id: outsideWin
         transientParent: null
         visible: win.open && !win.picking && (win.kind === "timer" || win.sentTo === "")
         color: "transparent"
@@ -98,6 +100,7 @@ Window {
         LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
         LayerShell.Window.exclusionZone: -1
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        Component.onCompleted: if (win.host && win.host.pinScreen) win.host.pinScreen(outsideWin)
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: win.close() }
     }
 

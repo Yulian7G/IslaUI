@@ -9,6 +9,8 @@ import org.kde.plasma.plasma5support as P5Support
 Window {
     id: win
     property string scriptDir: ""
+    property var targetScreen: null
+    property var pinFn: null
     property bool open: false
 
     transientParent: null
@@ -22,6 +24,7 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: open ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
+    Component.onCompleted: if (pinFn) pinFn(win, targetScreen)
 
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
     function toggle() { if (open) close(); else show_() }
