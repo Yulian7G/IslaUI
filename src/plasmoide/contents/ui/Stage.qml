@@ -12,13 +12,47 @@ Window {
     property string scriptDir: ""
     property var targetScreen: null
     property var pinFn: null
-    property bool _screenReady: false
+    property var remapFn: null
+    property bool _wantVisible: true
+    property bool _remapping: false
+    property bool _sawPlaceholder: false
     property var groups: []                 // [{app, icon, wins: [{row, uuid, ratio}]}]
     property var hidden_: []                 // todas las guardadas, quepan o no en la columna
     readonly property int strip: 184
 
     transientParent: null
-    visible: _screenReady
+    visible: false
+    function syncVisible() {
+        var want = _wantVisible && !_remapping && targetScreen !== null
+        if (win.visible !== want) win.visible = want
+    }
+    function repinStage() {
+        if (!targetScreen || !pinFn) return
+        var need = _sawPlaceholder || (remapFn && remapFn(win, targetScreen))
+        _sawPlaceholder = false
+        if (!need) {
+            pinFn(win, targetScreen)
+            syncVisible()
+            return
+        }
+        _remapping = true
+        syncVisible()
+        pinFn(win, targetScreen)
+        remapBackStageT.restart()
+    }
+    Timer { id: remapBackStageT; interval: 60; onTriggered: { win._remapping = false; win.syncVisible(); Qt.callLater(win.rebuild) } }
+    Timer { id: repinStageT; interval: 180; onTriggered: win.repinStage() }
+    Connections {
+        target: Qt.application
+        function onScreensChanged() {
+            if (!win.targetScreen) win._sawPlaceholder = true
+            repinStageT.restart()
+        }
+    }
+    onTargetScreenChanged: {
+        if (!targetScreen) _sawPlaceholder = true
+        repinStageT.restart()
+    }
     color: "transparent"
     flags: Qt.FramelessWindowHint
     // sin ventanas encima se queda a la vista; si una la tapa (maximizada), se esconde
@@ -96,9 +130,9 @@ Window {
 
     P5Support.DataSource { id: exec; engine: "executable"; onNewData: (source, data) => disconnectSource(source) }
     function guion(on) { exec.connectSource("sh '" + scriptDir.replace(/'/g, "'\\''") + "/stage.sh' " + on + " # " + Turno.s("stage:94")) }
-    Component.onCompleted: { if (pinFn) pinFn(win, targetScreen); _screenReady = true; guion("on"); Qt.callLater(rebuild) }
+    Component.onCompleted: { if (pinFn && targetScreen) pinFn(win, targetScreen); syncVisible(); guion("on"); Qt.callLater(rebuild) }
     // al apagarlo, las ventanas guardadas se quedan minimizadas: vuelven desde el dock cuando quieras
-    function stop() { guion("off"); visible = false }
+    function stop() { guion("off"); _wantVisible = false; syncVisible() }
     HoverHandler { id: hover }
     ListView {
         id: column

@@ -1,38 +1,47 @@
-// Dice si en el escritorio virtual actual hay alguna ventana maximizada (o a pantalla completa) a la vista
+// ¿Hay alguna ventana maximizada o a pantalla completa en este escritorio y pantalla?
+// Se mete en un Loader por si este módulo falta en alguna instalación.
 import QtQuick
-import QtQml.Models
 import org.kde.taskmanager as TaskManager
 
 Item {
     id: m
-    property bool any: false
-
-    TaskManager.VirtualDesktopInfo { id: vd }
-    TaskManager.ActivityInfo { id: ai }
+    property rect screenRect: Qt.rect(0, 0, 0, 0)
+    TaskManager.VirtualDesktopInfo { id: desks }
+    TaskManager.ActivityInfo { id: acts }
     TaskManager.TasksModel {
         id: tasks
         groupMode: TaskManager.TasksModel.GroupDisabled
-        virtualDesktop: vd.currentDesktop
-        activity: ai.currentActivity
         filterByVirtualDesktop: true
+        virtualDesktop: desks.currentDesktop
         filterByActivity: true
+        activity: acts.currentActivity
+        filterByScreen: m.screenRect.width > 0
+        screenGeometry: m.screenRect
     }
-    function recount() {
-        for (var i = 0; i < inst.count; i++) {
-            var o = inst.objectAt(i)
-            if (o && o.full) { any = true; return }
+    // Se revisa cada ventana cada vez que alguna entra, sale o cambia de estado
+    property bool any: false
+    function refresh() {
+        var found = false
+        for (var i = 0; i < rep.count; i++) {
+            var it = rep.itemAt(i)
+            if (it && it.hit) { found = true; break }
         }
-        any = false
+        any = found
     }
-    Instantiator {
-        id: inst
+    Repeater {
+        id: rep
         model: tasks
-        delegate: QtObject {
+        delegate: Item {
             required property var model
-            readonly property bool full: (model.IsMaximized === true || model.IsFullScreen === true) && model.IsMinimized !== true
-            onFullChanged: Qt.callLater(m.recount)
+            readonly property bool hit: model.IsWindow === true
+                && model.IsMinimized !== true
+                && model.IsSkipTaskbar !== true
+                && (model.IsMaximized === true || model.IsFullScreen === true)
+            onHitChanged: Qt.callLater(m.refresh)
+            Component.onCompleted: Qt.callLater(m.refresh)
+            Component.onDestruction: Qt.callLater(m.refresh)
         }
-        onObjectAdded: Qt.callLater(m.recount)
-        onObjectRemoved: Qt.callLater(m.recount)
     }
+    onCountChanged: Qt.callLater(refresh)
+    property int count: rep.count
 }

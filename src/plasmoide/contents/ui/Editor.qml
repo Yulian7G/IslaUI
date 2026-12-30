@@ -38,7 +38,16 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: open ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
-    Component.onCompleted: if (host && host.pinScreen) host.pinScreen(ed)
+    function repin() { if (host && host.pinScreen) host.pinScreen(ed) }
+    Component.onCompleted: repin()
+    Connections {
+        target: ed.host
+        function onTargetScreenChanged() { ed.repin() }
+    }
+    Connections {
+        target: Qt.application
+        function onScreensChanged() { Qt.callLater(ed.repin) }
+    }
 
     property real reveal: open ? 1 : 0
     Behavior on reveal { NumberAnimation { duration: ed.open ? 480 : 260; easing.type: Easing.BezierSpline; easing.bezierCurve: ed.open ? [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] : [0.32, 0, 0.67, 0, 1, 1] } }
@@ -47,6 +56,7 @@ Window {
     function run(c) { exec.connectSource(c + " # " + Turno.s("editor:45")) }
     function path() { return decodeURIComponent(String(src).replace("file://", "")) }
     function edit(url) {
+        repin()
         shapes = []; undone = []; draft = null; tool = "pen"; sel = Qt.rect(0, 0, 0, 0); toast = ""
         crop = Qt.rect(0, 0, 0, 0)
         src = ""; src = url

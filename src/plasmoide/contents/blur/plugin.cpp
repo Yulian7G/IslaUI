@@ -15,22 +15,43 @@ class Blur : public QObject
 {
     Q_OBJECT
 public:
-    // Fija la ventana (y su superficie wl-layer-shell si aplica) al monitor indicado por nombre.
-    Q_INVOKABLE void pinScreen(QObject *obj, const QString &screenName)
+    static bool isRealScreen(QScreen *s)
     {
-        auto *win = qobject_cast<QWindow *>(obj);
-        if (!win || screenName.isEmpty())
-            return;
-        QScreen *target = nullptr;
-        for (QScreen *s : QGuiApplication::screens()) {
-            if (s && s->name() == screenName) {
-                target = s;
-                break;
+        return s && !s->name().isEmpty()
+            && s->geometry().width() >= 64
+            && s->geometry().height() >= 64;
+    }
+
+    static QScreen *findTargetScreen(QWindow *win, const QString &screenName)
+    {
+        const QList<QScreen *> screens = QGuiApplication::screens();
+        if (!screenName.isEmpty()) {
+            for (QScreen *s : screens) {
+                if (isRealScreen(s) && s->name() == screenName)
+                    return s;
             }
         }
+        if (win && isRealScreen(win->screen()))
+            return win->screen();
+        for (QScreen *s : screens) {
+            if (isRealScreen(s))
+                return s;
+        }
+        return nullptr;
+    }
+
+    // Fija la ventana (y su superficie wl-layer-shell si aplica) al monitor indicado por nombre.
+    // Devuelve false si todavía no existe ninguna pantalla real (p. ej. monitor suspendido / placeholder).
+    Q_INVOKABLE bool pinScreen(QObject *obj, const QString &screenName)
+    {
+        auto *win = qobject_cast<QWindow *>(obj);
+        if (!win)
+            return false;
+        QScreen *target = findTargetScreen(win, screenName);
         if (!target)
-            return;
-        win->setScreen(target);
+            return false;
+        if (win->screen() != target)
+            win->setScreen(target);
         for (QObject *child : win->children()) {
             if (child && std::strcmp(child->metaObject()->className(), "LayerShellQt::Window") == 0) {
                 if (child->metaObject()->indexOfProperty("wantsToBeOnActiveScreen") >= 0)
@@ -40,6 +61,28 @@ public:
                 child->setProperty("screen", QVariant::fromValue(target));
             }
         }
+        return true;
+    }
+
+    Q_INVOKABLE bool needsRemap(QObject *obj, const QString &screenName)
+    {
+        auto *win = qobject_cast<QWindow *>(obj);
+        if (!win)
+            return false;
+        QScreen *target = findTargetScreen(win, screenName);
+        if (!target)
+            return false;
+        QScreen *cur = win->screen();
+        if (!isRealScreen(cur) || cur->name() != target->name())
+            return true;
+        for (QObject *child : win->children()) {
+            if (child && std::strcmp(child->metaObject()->className(), "LayerShellQt::Window") == 0) {
+                QScreen *ls = child->property("screen").value<QScreen *>();
+                if (!isRealScreen(ls) || ls->name() != target->name())
+                    return true;
+            }
+        }
+        return false;
     }
 
     // cada elemento: [x, y, ancho, alto, radio, recorteX, recorteY, recorteAncho, recorteAlto]

@@ -209,6 +209,14 @@ Item {
         LayerShell.Window.exclusionZone: -1
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
         Component.onCompleted: if (root_.host && root_.host.pinScreen) root_.host.pinScreen(thumb)
+        Connections {
+            target: root_.host
+            function onTargetScreenChanged() { if (root_.host && root_.host.pinScreen) root_.host.pinScreen(thumb) }
+        }
+        Connections {
+            target: Qt.application
+            function onScreensChanged() { Qt.callLater(function () { if (root_.host && root_.host.pinScreen) root_.host.pinScreen(thumb) }) }
+        }
 
         Item {
             id: card
