@@ -4,11 +4,14 @@ import QtQuick.Layouts
 import Cristal
 import CristalBackend
 
-// Wi‑Fi con nmcli: encender/apagar, escanear, conectar y desconectar.
+// Ethernet y Wi‑Fi con nmcli: detección automática de adaptadores, conexión y detalles.
 Column {
     id: w
     spacing: 14
-    property bool on: Backend.run("nmcli", ["radio", "wifi"]).trim() === "enabled"
+    property bool hasWifi: Theme.hasWifi
+    property bool on: hasWifi && Backend.run("nmcli", ["radio", "wifi"]).trim() === "enabled"
+    property var eths: []
+    property var ethProfiles: []
     property var nets: []
     property var known: []
     property int scanId: -1
@@ -27,11 +30,59 @@ Column {
         out.push(cur)
         return out
     }
-    function scan() {
-        if (!on) { nets = []; return }
-        known = Backend.run("nmcli", ["-t", "-f", "NAME,TYPE", "connection", "show"]).split("\n")
-            .map(splitT).filter(p => p[1] === "802-11-wireless").map(p => p[0])
-        scanId = Backend.runAsync("nmcli", ["-t", "-f", "IN-USE,SSID,SECURITY,SIGNAL", "device", "wifi", "list", "--rescan", "auto"])
+    function readDeviceShow(dev) {
+        var out = Backend.run("nmcli", [
+            "-t", "-f",
+            "GENERAL.STATE,GENERAL.CONNECTION,GENERAL.HWADDR,WIRED-PROPERTIES.CARRIER,CAPABILITIES.SPEED,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS",
+            "device", "show", dev
+        ])
+        var info = { dev: dev, active: false, conn: "", mac: "", carrier: false, speed: "", ip4: "", gateway: "", dns: [] }
+        out.split("\n").forEach(function (l) {
+            if (!l) return
+            var idx = l.indexOf(":")
+            if (idx < 0) return
+            var k = l.substring(0, idx)
+            var v = splitT(l.substring(idx + 1)).join(":")
+            if (k === "GENERAL.STATE") info.active = v.indexOf("100") === 0
+            else if (k === "GENERAL.CONNECTION") info.conn = (v && v !== "--") ? v : ""
+            else if (k === "GENERAL.HWADDR") info.mac = v
+            else if (k === "WIRED-PROPERTIES.CARRIER") info.carrier = (v === "on")
+            else if (k === "CAPABILITIES.SPEED") info.speed = v
+            else if (k.indexOf("IP4.ADDRESS") === 0 && !info.ip4) info.ip4 = v
+            else if (k === "IP4.GATEWAY" && v && v !== "--") info.gateway = v
+            else if (k.indexOf("IP4.DNS") === 0 && v) info.dns.push(v)
+        })
+        info.dnsText = info.dns.join(", ")
+        return info
+    }
+    function scan(rescanWifi) {
+        var devsRaw = Backend.run("nmcli", ["-t", "-f", "DEVICE,TYPE,STATE", "device"]).split("\n").map(splitT)
+        var wifiFound = false, ethList = []
+        devsRaw.forEach(function (d) {
+            if (d[1] === "wifi") wifiFound = true
+            else if (d[1] === "ethernet" && d[2] !== "unmanaged" && d[0]) ethList.push(readDeviceShow(d[0]))
+        })
+        hasWifi = wifiFound
+        Theme.hasWifi = wifiFound
+        Theme.hasEthernet = ethList.length > 0
+        eths = ethList
+
+        var conns = Backend.run("nmcli", ["-t", "-f", "NAME,TYPE,DEVICE", "connection", "show"]).split("\n").map(splitT)
+        known = conns.filter(p => p[1] === "802-11-wireless").map(p => p[0])
+        ethProfiles = conns.filter(p => p[1] === "802-3-ethernet").map(p => ({ name: p[0], active: !!(p[2] && p[2] !== "--") }))
+
+        if (!wifiFound || !on) { nets = []; return }
+        scanId = Backend.runAsync("nmcli", ["-t", "-f", "IN-USE,SSID,SECURITY,SIGNAL", "device", "wifi", "list", "--rescan", rescanWifi ? "auto" : "no"])
+    }
+    function toggleEth(d) {
+        if (!d || busy) return
+        busy = d.dev; msg = ""
+        actId = Backend.runAsync("nmcli", ["-w", "2", "device", d.active ? "disconnect" : "connect", d.dev])
+    }
+    function activateEthProfile(name) {
+        if (!name || busy) return
+        busy = name; msg = ""
+        actId = Backend.runAsync("nmcli", ["connection", "up", "id", name])
     }
     function connectTo(n, pass) {
         busy = n.ssid; msg = ""
@@ -56,16 +107,88 @@ Column {
                 w.nets = list
             } else if (id === w.actId) {
                 w.busy = ""
-                w.msg = code === 0 ? "" : "No se pudo conectar: " + out.trim().split("\n").pop()
-                w.scan()
+                w.msg = code === 0 ? "" : "No se pudo completar la acción: " + out.trim().split("\n").pop()
+                w.scan(false)
             }
         }
     }
-    Component.onCompleted: scan()
-    Timer { interval: 15000; running: w.visible && w.on; repeat: true; onTriggered: w.scan() }
+    Component.onCompleted: scan(true)
+    Timer { interval: 5000; running: w.visible && (w.on || w.eths.length > 0); repeat: true; onTriggered: w.scan(false) }
 
+    // ================= ETHERNET =================
+    Label { visible: w.eths.length > 0 && w.hasWifi; text: "Ethernet"; color: Theme.text; font.weight: Font.DemiBold; leftPadding: 6 }
+    Repeater {
+        model: w.eths
+        delegate: Card {
+            width: parent.width
+            TextRow {
+                width: parent.width; first: true
+                icon: "c-ethernet"
+                label: modelData.conn || ("Ethernet (" + modelData.dev + ")")
+                sub: modelData.active
+                    ? ("Conectado" + (modelData.speed && modelData.speed !== "unknown" ? " · " + modelData.speed : ""))
+                    : (modelData.carrier ? "Cable conectado · Desconectado" : "Cable desconectado")
+                BusyIndicator { visible: w.busy === modelData.dev; implicitWidth: 22; implicitHeight: 22; running: visible }
+                GSwitch {
+                    checked: modelData.active
+                    enabled: (modelData.carrier || modelData.active) && w.busy !== modelData.dev
+                    onToggled: w.toggleEth(modelData)
+                }
+            }
+            TextRow {
+                width: parent.width
+                icon: modelData.active ? "g-ethernet" : "g-ethernet-off"
+                label: "Adaptador " + modelData.dev
+                sub: modelData.mac ? "MAC: " + modelData.mac : ""
+                Label {
+                    text: modelData.active ? "Enlace activo" : (modelData.carrier ? "Inactivo" : "Sin cable")
+                    color: modelData.active ? Theme.accent : Theme.sub
+                }
+            }
+            TextRow {
+                visible: !!modelData.ip4
+                width: parent.width
+                label: "Dirección IPv4"
+                sub: (modelData.gateway ? "Puerta de enlace: " + modelData.gateway : "")
+                   + (modelData.dnsText ? (modelData.gateway ? " · DNS: " : "DNS: ") + modelData.dnsText : "")
+                Label {
+                    text: modelData.ip4
+                    color: Theme.text
+                    font.weight: Font.Medium
+                }
+            }
+        }
+    }
+
+    Label { visible: w.ethProfiles.length > 1; text: "Perfiles por cable"; color: Theme.text; font.weight: Font.DemiBold; leftPadding: 6 }
     Card {
         width: parent.width
+        visible: w.ethProfiles.length > 1
+        Repeater {
+            model: w.ethProfiles
+            delegate: TextRow {
+                width: parent.width
+                first: index === 0
+                icon: modelData.active ? "g-ethernet" : "g-ethernet-off"
+                label: modelData.name
+                sub: modelData.active ? "Perfil activo" : "Perfil guardado"
+                clickable: !modelData.active && !w.busy
+                onClicked: w.activateEthProfile(modelData.name)
+                BusyIndicator { visible: w.busy === modelData.name; implicitWidth: 22; implicitHeight: 22; running: visible }
+                Label {
+                    visible: w.busy !== modelData.name
+                    text: modelData.active ? "Activa" : "Conectar"
+                    color: modelData.active ? Theme.sub : Theme.accent
+                }
+            }
+        }
+    }
+
+    // ================= WI‑FI =================
+    Label { visible: w.hasWifi && w.eths.length > 0; text: "Wi‑Fi"; color: Theme.text; font.weight: Font.DemiBold; leftPadding: 6 }
+    Card {
+        width: parent.width
+        visible: w.hasWifi
         TextRow {
             width: parent.width; first: true
             icon: "c-wifi"
@@ -81,14 +204,25 @@ Column {
             }
         }
     }
-    Timer { id: scanDelay; interval: 1500; onTriggered: w.scan() }
+    Timer { id: scanDelay; interval: 1500; onTriggered: w.scan(true) }
+
+    Card {
+        width: parent.width
+        visible: !w.hasWifi && w.eths.length === 0
+        TextRow {
+            width: parent.width; first: true
+            icon: "g-ethernet-off"
+            label: "Sin adaptadores de red"
+            sub: "No se detectó ninguna interfaz Ethernet ni Wi‑Fi."
+        }
+    }
 
     Label { visible: !!w.msg; text: w.msg; color: "#e5484d"; leftPadding: 8; width: parent.width; wrapMode: Text.WordWrap }
 
-    Label { visible: w.on; text: "Redes disponibles"; color: Theme.text; font.weight: Font.DemiBold; leftPadding: 6 }
+    Label { visible: w.hasWifi && w.on; text: "Redes disponibles"; color: Theme.text; font.weight: Font.DemiBold; leftPadding: 6 }
     Card {
         width: parent.width
-        visible: w.on
+        visible: w.hasWifi && w.on
         TextRow {
             visible: w.nets.length === 0
             width: parent.width; first: true
