@@ -73,6 +73,7 @@ Window {
     function reload() { py("lista"); py("papelera") }
     property real reveal: 1
     function present() {
+        if (host && host.pinScreen) host.pinScreen(g)
         // abrir y cerrar los anima KWin, igual que las demás ventanas
         if (!visible) first = true
         show(); raise(); requestActivate(); keys.forceActiveFocus(); reload()

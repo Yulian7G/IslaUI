@@ -13,6 +13,9 @@ Window {
     property string scriptDir: ""
     property var targetScreen: null
     property var pinFn: null
+    property var remapFn: null
+    property bool _remapping: false
+    property bool _sawPlaceholder: false
 
     property var prefs: ({})              // Ajustes de IslaUI
     readonly property real base: Math.round(Math.max(36, Math.min(prefs.dockTamano || 52, (Screen.width - 160) / Math.max(1, count) - gap)))
@@ -42,8 +45,49 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: 0
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-    visible: enabledByUser && !editing
-    Component.onCompleted: if (pinFn) pinFn(dock, targetScreen)
+    readonly property bool _wantVisible: enabledByUser && !editing
+    visible: false
+    function syncVisible() {
+        var want = _wantVisible && !_remapping && targetScreen !== null
+        if (dock.visible !== want) dock.visible = want
+        if (pad.visible !== want) pad.visible = want
+    }
+    on_WantVisibleChanged: syncVisible()
+    function repinDock() {
+        if (!targetScreen || !pinFn) return
+        var need = _sawPlaceholder || (remapFn && (remapFn(dock, targetScreen) || remapFn(pad, targetScreen) || remapFn(menu, targetScreen)))
+        _sawPlaceholder = false
+        if (!need) {
+            pinFn(dock, targetScreen)
+            pinFn(pad, targetScreen)
+            pinFn(menu, targetScreen)
+            syncVisible()
+            return
+        }
+        _remapping = true
+        syncVisible()
+        pinFn(dock, targetScreen)
+        pinFn(pad, targetScreen)
+        pinFn(menu, targetScreen)
+        remapBackDockT.restart()
+    }
+    Timer { id: remapBackDockT; interval: 60; onTriggered: { dock._remapping = false; dock.syncVisible(); Qt.callLater(dock.publish) } }
+    Timer { id: repinDockT; interval: 180; onTriggered: dock.repinDock() }
+    Connections {
+        target: Qt.application
+        function onScreensChanged() {
+            if (!dock.targetScreen) dock._sawPlaceholder = true
+            repinDockT.restart()
+        }
+    }
+    onTargetScreenChanged: {
+        if (!targetScreen) _sawPlaceholder = true
+        repinDockT.restart()
+    }
+    Component.onCompleted: {
+        if (pinFn && targetScreen) { pinFn(dock, targetScreen); pinFn(pad, targetScreen); pinFn(menu, targetScreen) }
+        syncVisible()
+    }
 
     // ---- órdenes y estado guardado ----
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
@@ -84,6 +128,12 @@ Window {
         onLauncherListChanged: if (dock.loaded) exec.run(dock.script("set " + dock.q(launcherList.join(","))))
     }
     Loader { id: maxInfo; source: "Maximized.qml" }
+    Binding {
+        target: maxInfo.item
+        when: maxInfo.item !== null
+        property: "screenRect"
+        value: dock.screen ? dock.screen.geometry : Qt.rect(Screen.virtualX, Screen.virtualY, Screen.width, Screen.height)
+    }
     readonly property bool maximized: maxInfo.item !== null && maxInfo.item.any
 
     // ---- mostrar / ocultar ----
@@ -545,7 +595,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
     Window {
         id: pad
         transientParent: null
-        visible: dock.enabledByUser && !dock.editing
+        visible: false
         color: "transparent"
         flags: Qt.FramelessWindowHint
         width: Math.min(Screen.width, Math.round(dock.restW + 120))
@@ -615,6 +665,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
         function show(slot) {
             var r = dock.menuFor(slot)
             if (r.length === 0) return
+            if (dock.pinFn && dock.targetScreen) dock.pinFn(menu, dock.targetScreen)
             k = slot; cx = dock.lay.x[slot]; rows = r; open = true
         }
         function close() { if (open) { closeT.restart(); open = false } }

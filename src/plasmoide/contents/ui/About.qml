@@ -13,6 +13,7 @@ Window {
     property var pinFn: null
     property var info: ({})
     Component.onCompleted: if (pinFn) pinFn(win, targetScreen)
+    onTargetScreenChanged: if (pinFn && targetScreen) pinFn(win, targetScreen)
     signal moreInfo()
     title: "Acerca de este equipo"
     width: 640
@@ -23,6 +24,7 @@ Window {
 
     function v(k) { return info[k] !== undefined && info[k] !== "" ? info[k] : "—" }
     function open() {
+        if (pinFn && targetScreen) pinFn(win, targetScreen)
         src.connectSource("python3 '" + (scriptDir + "/sysinfo.py").replace(/'/g, "'\\''") + "' # " + Turno.s("about:22"))
         visible = true
         requestActivate()

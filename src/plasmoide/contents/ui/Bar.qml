@@ -10,6 +10,9 @@ Window {
     property Component island
     property var targetScreen: null
     property var pinFn: null
+    property var remapFn: null
+    property bool _remapping: false
+    property bool _sawPlaceholder: false
     readonly property int barH: 44
     // geometría que usa la isla para colocar sus menús y ventanas
     readonly property var geo: ({ x: Screen.virtualX, y: Screen.virtualY, width: Screen.width, height: barH, screenH: Screen.height })
@@ -27,10 +30,47 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: 0
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+    function syncBarVisible() {
+        var want = !bar._remapping && bar.targetScreen !== null
+        if (shadeWin.visible !== want) shadeWin.visible = want
+        if (bar.visible !== want) bar.visible = want
+        if (stripWin.visible !== want) stripWin.visible = want
+    }
+    function repinBar() {
+        if (!bar.targetScreen || !bar.pinFn) return
+        var need = bar._sawPlaceholder || (bar.remapFn && (bar.remapFn(bar, bar.targetScreen) || bar.remapFn(shadeWin, bar.targetScreen) || bar.remapFn(stripWin, bar.targetScreen)))
+        bar._sawPlaceholder = false
+        if (!need) {
+            bar.pinFn(bar, bar.targetScreen)
+            bar.pinFn(shadeWin, bar.targetScreen)
+            bar.pinFn(stripWin, bar.targetScreen)
+            syncBarVisible()
+            return
+        }
+        bar._remapping = true
+        syncBarVisible()
+        bar.pinFn(bar, bar.targetScreen)
+        bar.pinFn(shadeWin, bar.targetScreen)
+        bar.pinFn(stripWin, bar.targetScreen)
+        remapBackBarT.restart()
+    }
+    Timer { id: remapBackBarT; interval: 60; onTriggered: { bar._remapping = false; bar.syncBarVisible() } }
+    Timer { id: repinBarT; interval: 180; onTriggered: bar.repinBar() }
+    Connections {
+        target: Qt.application
+        function onScreensChanged() {
+            if (!bar.targetScreen) bar._sawPlaceholder = true
+            repinBarT.restart()
+        }
+    }
+    onTargetScreenChanged: {
+        if (!bar.targetScreen) bar._sawPlaceholder = true
+        repinBarT.restart()
+    }
     // primero la sombra, para que quede debajo de los iconos
     Component.onCompleted: {
-        if (pinFn) { pinFn(bar, targetScreen); pinFn(shadeWin, targetScreen) }
-        rest(); shadeWin.visible = true; visible = true
+        if (pinFn && targetScreen) { pinFn(bar, targetScreen); pinFn(shadeWin, targetScreen); pinFn(stripWin, targetScreen) }
+        rest(); syncBarVisible()
     }
     onRaisedChanged: requestUpdate()
 
@@ -69,6 +109,12 @@ Window {
 
     // Si no se puede consultar las ventanas, se comporta como si hubiera una maximizada
     Loader { id: maxInfo; source: "Maximized.qml" }
+    Binding {
+        target: maxInfo.item
+        when: maxInfo.item !== null
+        property: "screenRect"
+        value: Qt.rect(bar.geo.x, bar.geo.y, bar.geo.width, bar.geo.screenH)
+    }
     readonly property bool maximized: maxInfo.status === Loader.Error || (maxInfo.item !== null && maxInfo.item.any)
 
     readonly property bool inUse: stripHover.hovered || barHover.hovered || (holder.item !== null && holder.item.popupOpen === true)

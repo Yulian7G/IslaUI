@@ -56,7 +56,16 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: open ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
-    Component.onCompleted: if (host && host.pinScreen) host.pinScreen(win)
+    function repin() { if (host && host.pinScreen) host.pinScreen(win) }
+    Component.onCompleted: repin()
+    Connections {
+        target: win.host
+        function onTargetScreenChanged() { win.repin() }
+    }
+    Connections {
+        target: Qt.application
+        function onScreensChanged() { Qt.callLater(win.repin) }
+    }
 
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
     property int n: 0
@@ -64,6 +73,7 @@ Window {
 
     // con texto, pregunta; sin texto, espera a que escribas
     function show_(text) {
+        repin()
         turn++
         if (!open) locate()
         open = true

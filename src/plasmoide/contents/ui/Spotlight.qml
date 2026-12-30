@@ -25,11 +25,18 @@ Window {
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
     LayerShell.Window.exclusionZone: -1
     LayerShell.Window.keyboardInteractivity: open ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
-    Component.onCompleted: if (pinFn) pinFn(win, targetScreen)
+    function repin() { if (pinFn && targetScreen) pinFn(win, targetScreen) }
+    Component.onCompleted: repin()
+    onTargetScreenChanged: repin()
+    Connections {
+        target: Qt.application
+        function onScreensChanged() { Qt.callLater(win.repin) }
+    }
 
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
     function toggle() { if (open) close(); else show_() }
     function show_() {
+        repin()
         cerrar.stop()
         // desde cerrada del todo se parte igual que una ventana; a medio cerrar, desde donde va
         if (panel.opacity === 0) { panel.scale = 0.88; panel.bajada = 0 }

@@ -30,35 +30,49 @@ PlasmoidItem {
     property bool ccOpen: false
 
     readonly property string scriptDir: Qt.resolvedUrl("../scripts").toString().replace("file://", "")
+    function isRealScreen(s) { return !!s && s.name !== "" && s.width >= 64 && s.height >= 64 }
     readonly property var targetScreen: {
         var screens = Qt.application.screens
         if (!screens || screens.length === 0) return null
+        var real = []
+        for (var r = 0; r < screens.length; r++)
+            if (isRealScreen(screens[r])) real.push(screens[r])
+        if (real.length === 0) return null
         var sg = Plasmoid.containment ? Plasmoid.containment.screenGeometry : null
         if (sg && sg.width > 0) {
-            for (var i = 0; i < screens.length; i++) {
-                var s = screens[i]
+            for (var i = 0; i < real.length; i++) {
+                var s = real[i]
                 if (Math.abs(s.virtualX - sg.x) < 2 && Math.abs(s.virtualY - sg.y) < 2
                         && Math.abs(s.width - sg.width) < 2 && Math.abs(s.height - sg.height) < 2)
                     return s
             }
-            for (var j = 0; j < screens.length; j++) {
-                if (Math.abs(screens[j].width - sg.width) < 2 && Math.abs(screens[j].height - sg.height) < 2)
-                    return screens[j]
+            for (var j = 0; j < real.length; j++) {
+                if (Math.abs(real[j].width - sg.width) < 2 && Math.abs(real[j].height - sg.height) < 2)
+                    return real[j]
             }
         }
-        return screens[0]
+        return real[0]
     }
     Loader {
         id: screenBlur
         source: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/dynamic-island/blur/BlurImpl.qml"
     }
     function pinScreen(win, customScreen) {
-        if (!win) return
-        var s = customScreen || root.targetScreen
-        if (!s) return
-        win.screen = s
+        if (!win) return false
+        var s = isRealScreen(customScreen) ? customScreen : root.targetScreen
+        if (!isRealScreen(s)) return false
         if (screenBlur.status === Loader.Ready && screenBlur.item && typeof screenBlur.item.pinScreen === "function")
-            screenBlur.item.pinScreen(win, s.name)
+            return screenBlur.item.pinScreen(win, s.name)
+        win.screen = s
+        return true
+    }
+    function needsRemap(win, customScreen) {
+        if (!win) return false
+        var s = isRealScreen(customScreen) ? customScreen : root.targetScreen
+        if (!isRealScreen(s)) return false
+        if (screenBlur.status === Loader.Ready && screenBlur.item && typeof screenBlur.item.needsRemap === "function")
+            return screenBlur.item.needsRemap(win, s.name)
+        return !isRealScreen(win.screen) || win.screen.name !== s.name
     }
 
     // Limpieza única: si una versión anterior dejó el panel con la ocultación desactivada, se restaura
@@ -130,10 +144,11 @@ PlasmoidItem {
         id: stage
         readonly property bool wanted: root.prefs.stage === true
         onWantedChanged: {
-            if (wanted) setSource("Stage.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
+            if (wanted) setSource("Stage.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen, "remapFn": root.needsRemap })
             else if (item) { item.stop(); stageOff.restart() }
         }
     }
+    Binding { target: stage.item; when: stage.item !== null; property: "targetScreen"; value: root.targetScreen }
     Timer { id: stageOff; interval: 600; onTriggered: if (!stage.wanted) stage.source = "" }
     function toggleStage() { readPrefs("set stage " + (prefs.stage === true ? "0" : "1")) }
     // ---------------- Extras: todo vive en la píldora ----------------
@@ -1906,6 +1921,7 @@ PlasmoidItem {
         Component.onCompleted: setSource("Spotlight.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
         onStatusChanged: if (status === Loader.Error) spotlightWait.connectSource("sh \"" + root.scriptDir + "/spotlight-atajo.sh\" quitar")
     }
+    Binding { target: spotlight.item; when: spotlight.item !== null; property: "targetScreen"; value: root.targetScreen }
     // el asistente
     Loader {
         id: assistant
@@ -1968,16 +1984,18 @@ PlasmoidItem {
     Plasmoid.backgroundHints: barMode ? PlasmaCore.Types.NoBackground : PlasmaCore.Types.DefaultBackground
     Loader {
         id: barLoader
-        Component.onCompleted: if (root.barMode) setSource("Bar.qml", { "island": islandComp, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
+        Component.onCompleted: if (root.barMode) setSource("Bar.qml", { "island": islandComp, "targetScreen": root.targetScreen, "pinFn": root.pinScreen, "remapFn": root.needsRemap })
         onStatusChanged: if (status === Loader.Error) console.warn("DynamicIsland: no se pudo crear la barra")
     }
+    Binding { target: barLoader.item; when: barLoader.item !== null; property: "targetScreen"; value: root.targetScreen }
 
     // Dock propio (abajo). Si fallara, la barra sigue funcionando
     Loader {
         id: dockLoader
-        Component.onCompleted: if (root.barMode) setSource("Dock.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen })
+        Component.onCompleted: if (root.barMode) setSource("Dock.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen, "remapFn": root.needsRemap })
         onStatusChanged: if (status === Loader.Error) console.warn("DynamicIsland: no se pudo crear el dock")
     }
+    Binding { target: dockLoader.item; when: dockLoader.item !== null; property: "targetScreen"; value: root.targetScreen }
     // en el modo de edición de Plasma el dock se quita para no tapar sus ajustes
     Binding { target: dockLoader.item; when: dockLoader.item !== null; property: "pillSpot"; value: root.pillSpot }
     Binding { target: dockLoader.item; when: dockLoader.item !== null; property: "prefs"; value: root.prefs }
