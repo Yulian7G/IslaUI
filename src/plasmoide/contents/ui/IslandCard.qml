@@ -15,6 +15,7 @@ Window {
     property bool open: false
     property var files: []
     property string clipTextFile: ""
+    property string clipTempFile: ""
     property string clipLabel: ""
     property string clipPreview: ""
     readonly property bool hasPayload: files.length > 0 || clipTextFile !== ""
@@ -66,7 +67,19 @@ Window {
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
     function run(c) { exec.connectSource(c + " # " + Turno.s("islandcard:37")) }
     function toUrl(p) { return "file://" + p.split("/").map(encodeURIComponent).join("/") }
-    function clearClip() { clipTextFile = ""; clipLabel = ""; clipPreview = "" }
+    function deleteClipTemp() {
+        if (clipTempFile !== "") {
+            var f = clipTempFile
+            clipTempFile = ""
+            run("sh " + q(scriptDir + "/telefono.sh") + " limpiar " + q(f))
+        }
+    }
+    function clearClip() {
+        deleteClipTemp()
+        clipTextFile = ""
+        clipLabel = ""
+        clipPreview = ""
+    }
     function pasteClipboard() {
         idle.restart()
         run("sh " + q(scriptDir + "/telefono.sh") + " pegar")
@@ -76,7 +89,8 @@ Window {
         run("kdialog --title IslaDrop --multiple --separate-output --getopenfilename \"$HOME\" 2>/dev/null")
     }
     readonly property string state_: host ? host.dropState : ""
-    onState_Changed: if (sentTo !== "" && (state_ === "ok" || state_ === "fail")) sent.restart()
+    onState_Changed: if (sentTo !== "" && (state_ === "ok" || state_ === "fail")) { deleteClipTemp(); sent.restart() }
+    Component.onDestruction: deleteClipTemp()
     function sendTo(d) {
         if (host) host.dropStart()
         sentTo = d.name
@@ -110,7 +124,7 @@ Window {
     function close() {
         if (!open) return
         // cerrar con archivos o portapapeles sin enviar es cancelar el envío
-        if (kind === "send" && hasPayload && sentTo === "" && host) { host.sound("fallo"); files = []; clearClip() }
+        if (kind === "send" && hasPayload && sentTo === "") { if (host) host.sound("fallo"); files = []; clearClip() }
         closing.restart(); open = false
     }
     property double openedAt: 0
@@ -168,7 +182,9 @@ Window {
             }
             if (source.indexOf(" pegar ") > 0) {
                 var pout = (data["stdout"] || "").trim()
-                if (pout === "@sinclip") { win.note = "Instala wl-clipboard para pegar con Ctrl+V."; return }
+                if (pout === "@sinclip|x11") { win.note = "Instala xclip (o xsel) para pegar con Ctrl+V."; return }
+                if (pout === "@sinclip|wayland" || pout === "@sinclip") { win.note = "Instala wl-clipboard para pegar con Ctrl+V."; return }
+                if (pout === "@secreto") { win.note = "Contenido protegido de gestor de contraseñas ignorado."; return }
                 if (pout === "" || pout === "@vacio") { win.note = "El portapapeles está vacío."; return }
                 var lines = pout.split("\n")
                 var pastedFiles = []
@@ -176,8 +192,13 @@ Window {
                     var ln = lines[i]
                     if (ln.indexOf("F|") === 0) pastedFiles.push(ln.slice(2))
                     else if (ln.indexOf("I|") === 0) {
+                        var irest = ln.slice(2)
+                        var isep = irest.indexOf("|")
+                        var iurl = isep >= 0 ? irest.slice(0, isep) : irest
+                        var ipath = isep >= 0 ? irest.slice(isep + 1) : ""
                         win.clearClip()
-                        win.files = [ln.slice(2)]
+                        win.clipTempFile = ipath
+                        win.files = [iurl]
                         win.clipLabel = "Imagen del portapapeles lista"
                         win.note = win.devices.length ? "" : win.note
                         idle.restart()
@@ -185,8 +206,11 @@ Window {
                     } else if (ln.indexOf("T|") === 0) {
                         var rest = ln.slice(2)
                         var sep = rest.indexOf("|")
+                        var tpath = sep >= 0 ? rest.slice(0, sep) : rest
+                        win.clearClip()
                         win.files = []
-                        win.clipTextFile = sep >= 0 ? rest.slice(0, sep) : rest
+                        win.clipTextFile = tpath
+                        win.clipTempFile = tpath
                         win.clipLabel = "Texto del portapapeles listo"
                         win.clipPreview = sep >= 0 ? rest.slice(sep + 1) : ""
                         win.note = win.devices.length ? "" : win.note
