@@ -91,6 +91,7 @@ Pulsa **Meta+Mayús+Espacio**, o **Ctrl+Intro** en Faro. Le escribes y contesta 
 
 - Sin inteligencia artificial: hora, clima, volumen, brillo, música y abrir aplicaciones.
 - Con inteligencia artificial, solo si la pides («pregúntale a la IA…» o «pregúntale a Gemini…»). Necesita tu propia clave de [Gemini](https://aistudio.google.com/apikey) o de la [API de OpenAI](https://platform.openai.com/api-keys), que se paga aparte de ChatGPT Plus.
+- Voz natural: es opcional, se marca en el instalador y ocupa unos 400 MB. Sin ella usa la voz del sistema.
 - Voz: di «voz de hombre», «voz de mujer», «voz local» o «no hables».
 - Música: «pon música de Zoé» reproduce en [Cider](https://cider.sh) (activa su API en Ajustes → Conectividad) o abre YouTube Music. Si Cider pide token: `python3 ~/.local/share/plasma/plasmoids/org.local.dynamicisland/contents/scripts/gemini.py setkey cider`
 

@@ -65,7 +65,7 @@ Window {
     function choose(update) {
         for (var i = 0; i < options.count; i++) {
             var k = options.get(i).key
-            options.setProperty(i, "on", k !== "bloqueo" && !(update && (k === "barra" || k === "panel")))
+            options.setProperty(i, "on", k !== "bloqueo" && (k !== "voz" || motor.tieneVoz) && !(update && (k === "barra" || k === "panel")))
         }
     }
 
@@ -113,6 +113,7 @@ Window {
     ListModel {
         id: options
         ListElement { key: "isla"; name: "Dynamic Island"; desc: "Barra superior, dock, centro de control, avisos y asistente (Beta)"; on: true }
+        ListElement { key: "voz"; name: "Voz natural del asistente"; desc: "Se descarga de PyPI y Hugging Face y ocupa unos 400 MB. Sin ella usa la voz del sistema"; on: false }
         ListElement { key: "apps"; name: "Aplicaciones de Isla"; desc: "Configuración, Archivos y Terminal, ancladas al dock"; on: true }
         ListElement { key: "desenfoque"; name: "Desenfoque de cristal"; desc: "El fondo se ve difuminado tras la barra y los menús"; on: true }
         ListElement { key: "tema"; name: "Tema Isla en las aplicaciones"; desc: "Ventanas, semáforo, controles e iconos. Pide contraseña"; on: true }
@@ -265,7 +266,7 @@ Window {
                             required property int index
                             readonly property bool usable: key !== "chrome" || motor.hayChrome
                             readonly property bool active: on && usable
-                            width: parent.width; height: 43; radius: 14
+                            width: parent.width; height: 42; radius: 14
                             color: Qt.rgba(1, 1, 1, 0.07); opacity: usable ? 1 : 0.45
                             Column {
                                 x: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 2

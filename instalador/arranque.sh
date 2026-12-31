@@ -69,6 +69,8 @@ rm -rf "${dir:?}"; mkdir -p "$dir"
 tail -n +"$(awk '/^__CARGA__$/{print NR+1; exit}' "$0")" "$0" | tar xz -C "$dir"
 partes_puestas() {
     datos="${XDG_DATA_HOME:-$HOME/.local/share}"; conf="${XDG_CONFIG_HOME:-$HOME/.config}"
+    # hasta la 1.6 la voz venía con la isla, sin apuntarse aparte: quien la tiene la conserva
+    [ ! -d "$datos/islaui/voz/habla" ] || grep -qsx voz "$datos/islaui/partes" || printf 'voz '
     if [ -s "$datos/islaui/partes" ]; then
         tr '\n' ' ' < "$datos/islaui/partes"
     else

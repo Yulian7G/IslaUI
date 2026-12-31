@@ -392,7 +392,7 @@ if what == "say":
     say(base64.b64decode(sys.argv[2]).decode("utf-8", "replace"))
 elif what == "voz":
     if not natural():
-        print("La voz natural NO está instalada. Vuelve a ejecutar el instalador (parte Dynamic Island)")
+        print("La voz natural NO está instalada. Vuelve a ejecutar el instalador (parte «Voz natural del asistente»)")
     hush()
     used = run + "/motor.txt"
     try:

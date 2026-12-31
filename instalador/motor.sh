@@ -1,6 +1,6 @@
 #!/bin/bash
 # Motor del instalador. Uso: motor.sh instalar <partes…> | motor.sh desinstalar
-# Partes: isla apps desenfoque tema bloqueo marca chrome barra panel
+# Partes: isla voz apps desenfoque tema bloqueo marca chrome barra panel
 export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc 2>/dev/null || echo 2)"   # compilar con todos los núcleos
 dir=$(cd "$(dirname "$0")/.." && pwd)
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -126,6 +126,10 @@ instalar)
             sh "$plasmoide/contents/scripts/notas.sh" poner || echo "@@AVISO No se pudo añadir Notas"
             sh "$plasmoide/contents/scripts/musica.sh" poner || echo "@@AVISO No se pudo añadir Música"
             sh "$dir/src/plasmoide/contents/scripts/spotlight-atajo.sh" poner || echo "@@AVISO No se pudo poner Faro en lugar de KRunner"
+            sh "$dir/src/plasmoide/contents/scripts/voz.sh" limpiar || true
+            ;;
+        voz)
+            paso "Voz natural del asistente (se descarga)"
             sh "$dir/src/plasmoide/contents/scripts/voz.sh" motor || echo "@@AVISO No se pudo preparar la voz del asistente"
             ;;
         apps)
