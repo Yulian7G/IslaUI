@@ -217,6 +217,9 @@ desinstalar)
     kpackagetool6 -t Plasma/Applet -r $id || true
     rm -rf "$data/dynamic-island/blur"
     rm -f "$data/applications/org.islaui.instalador.desktop"
+    # lo que genera IslaUI; las notas, la música y el respaldo de ajustes son tuyos y se quedan
+    (cd "$data/islaui" 2>/dev/null && rm -rf huellas partes reporte.sh aviso-version.json novedades-pendientes.json spotlight-recientes.json)
+    rmdir "$data/islaui" 2>/dev/null || true
     paso "Recuperando tu panel"
     rc="$cfg/plasma-org.kde.plasma.desktop-appletsrc"
     copia="$cfg/dynamic-island/appletsrc.antes"

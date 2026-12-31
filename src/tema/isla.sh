@@ -179,7 +179,9 @@ marca_quitar() {
         for k in LogoPath Name Version Variant; do kwriteconfig6 --file kcm-about-distrorc --group General --key $k --delete; done
         rm -f "$marca_prev"
     fi
-    rm -rf "$data/plasma/look-and-feel/org.islaui.desktop" "$data/islaui" "$data/icons/hicolor/scalable/apps/islaui.svg"
+    # solo lo que puso «marca»: en esa carpeta también viven tus notas, tus listas y el estado del bloqueo
+    rm -rf "$data/plasma/look-and-feel/org.islaui.desktop" "$data/islaui/arranque"
+    rm -f "$data/islaui/islaui.svg" "$data/icons/hicolor/scalable/apps/islaui.svg"
 }
 
 install_files() {

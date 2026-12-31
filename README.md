@@ -134,7 +134,7 @@ El instalador recomienda un perfil: **Completo**, **Equilibrado** o **Ligero**. 
 
 ## 🧹 Desinstalar
 
-Abre otra vez el instalador y pulsa **«Desinstalar IslaUI»**. Devuelve tu tema y el escritorio que tenías antes de colocar la barra (se pierden los cambios de paneles posteriores). Los paquetes instalados se quedan.
+Abre otra vez el instalador y pulsa **«Desinstalar IslaUI»**. Devuelve tu tema y el escritorio que tenías antes de colocar la barra (se pierden los cambios de paneles posteriores). Los paquetes instalados se quedan, y también tus notas y tus listas de Música, en `~/.local/share/islaui`.
 
 ## 🔒 Privacidad
 
