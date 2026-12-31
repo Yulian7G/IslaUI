@@ -113,7 +113,7 @@ Item {
 
     SequentialAnimation {
         id: disconnectSeq
-        PauseAnimation { duration: hi.rapido ? 20 : 100 }
+        PauseAnimation { duration: hi.rapido ? 80 : 240 }
         ParallelAnimation {
             SequentialAnimation {
                 NumberAnimation {
@@ -152,7 +152,8 @@ Item {
 
     SequentialAnimation {
         id: introSeq
-        PauseAnimation { duration: hi.rapido ? 20 : 80 }
+        // Esperar a que la gota aterrice y Cascade revele el objeto cerrado / pantalla apagada antes de abrir
+        PauseAnimation { duration: hi.rapido ? 90 : 340 }
         ParallelAnimation {
             // 144 cuadros suaves con curvas spring de estuche -> apertura -> pitch/despliegue -> salida -> reposo
             SequentialAnimation {

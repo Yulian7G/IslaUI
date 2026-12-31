@@ -802,7 +802,7 @@ PlasmoidItem {
         }
         headsetOpen = true
         headsetNonce++
-        headsetAutoHide.interval = disc ? 2800 : 5400
+        headsetAutoHide.interval = disc ? 3200 : 5800
         headsetAutoHide.restart()
     }
     P5Support.DataSource {
