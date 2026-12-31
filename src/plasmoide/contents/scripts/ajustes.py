@@ -8,7 +8,7 @@ cfg = os.environ.get("XDG_CONFIG_HOME") or home + "/.config"
 data = os.environ.get("XDG_DATA_HOME") or home + "/.local/share"
 FILE = cfg + "/islaui/ajustes.json"
 MARCA = data + "/islaui/aviso-version.json"     # la última versión vista (avisos.py)
-BASE = {"dockTamano": 52, "dockZoom": 0.55, "dockCristal": 0.30, "acento": "", "apariencia": "oscuro", "animaciones": "isla",
+BASE = {"dockTamano": 52, "dockZoom": 0.55, "dockCristal": 0.30, "dockEsquivar": False, "acento": "", "apariencia": "oscuro", "animaciones": "isla",
         "botones": "izquierda", "claroDesde": 7, "claroHasta": 19, "repo": "Yulian7G/IslaUI", "avisos": True, "stage": False,
         "capturas": True, "sonidos": True, "fotosVideos": True, "esq_tl": "nada", "esq_tr": "nada", "esq_bl": "nada", "esq_br": "nada"}
 # ---------- rendimiento ----------
@@ -401,7 +401,7 @@ def main():
             script = data + "/islaui/bloqueo/bloqueo.sh"
             if value == "0" and os.path.exists(script):
                 run("bash", script, "quitar")
-        elif key in ("stage", "capturas", "sonidos", "fotosVideos", "avisos") + OPCIONES:
+        elif key in ("stage", "capturas", "sonidos", "fotosVideos", "avisos", "dockEsquivar") + OPCIONES:
             o[key] = value == "1"
             if key == "capturas" and value != "1":
                 run("python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "capturas.py"), "off")

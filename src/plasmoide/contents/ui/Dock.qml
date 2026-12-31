@@ -101,12 +101,12 @@ Window {
         target: maxInfo.item
         when: maxInfo.item !== null
         property: "dodgeRect"
-        value: Qt.rect(
+        value: dock.prefs && dock.prefs.dockEsquivar === true ? Qt.rect(
             Math.round(dock.dodgeScreenRect.x + dock.restX - 10),
             Math.round(dock.dodgeScreenRect.y + dock.dodgeScreenRect.height - dock.slabH - 8),
             Math.round(dock.restW + 20),
             Math.round(dock.slabH + 8)
-        )
+        ) : Qt.rect(0, 0, 0, 0)
     }
     readonly property bool maximized: maxInfo.item !== null && maxInfo.item.any
 

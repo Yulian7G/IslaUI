@@ -374,6 +374,7 @@ Window {
                         Desliza { id: tam; texto: "Tamaño de iconos"; desde: 36; hasta: 64; valor: win.o.dockTamano || 52; muestra: Math.round(actual) + " px"; onCambiado: (v) => win.put("dockTamano", Math.round(v)) }
                         Desliza { id: zoom; texto: "Ampliación"; desde: 0; hasta: 1; valor: win.o.dockZoom === undefined ? 0.55 : win.o.dockZoom; muestra: Math.round(actual * 100) + " %"; onCambiado: (v) => win.put("dockZoom", v.toFixed(2)) }
                         Desliza { id: cristal; texto: "Opacidad del cristal"; desde: 0.1; hasta: 0.9; valor: win.o.dockCristal || 0.3; muestra: Math.round(actual * 100) + " %"; onCambiado: (v) => win.put("dockCristal", v.toFixed(2)) }
+                        Fila { texto: "Esquivar ventanas"; nota: "Oculta el dock si cualquier ventana lo cubre."; Interruptor { activo: win.o.dockEsquivar === true; onCambiar: (v) => win.put("dockEsquivar", v ? "1" : "0") } }
                     }
                 }
 

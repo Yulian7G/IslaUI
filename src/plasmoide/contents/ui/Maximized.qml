@@ -27,6 +27,7 @@ Item {
         id: dodgeLoader
         active: m.hasDodge
         onLoaded: Qt.callLater(m.recount)
+        onItemChanged: Qt.callLater(m.recount)
         sourceComponent: TaskManager.TasksModel {
             groupMode: TaskManager.TasksModel.GroupDisabled
             virtualDesktop: vd.currentDesktop
@@ -43,7 +44,7 @@ Item {
         }
     }
     function recount() {
-        if (dodgeLoader.item !== null && dodgeLoader.item.count > 0) { any = true; return }
+        if (m.hasDodge && dodgeLoader.item !== null && dodgeLoader.item.count > 0) { any = true; return }
         for (var i = 0; i < inst.count; i++) {
             var o = inst.objectAt(i)
             if (o && o.full) { any = true; return }
