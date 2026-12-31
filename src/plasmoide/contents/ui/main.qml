@@ -789,8 +789,8 @@ PlasmoidItem {
         statusMenu = ""
         var wasOpen = headsetOpen
         var disc = ev === "disconnected"
-        headsetKind = (kind === "earbuds" || kind === "phone") ? kind : "headset"
-        headsetName = name || (headsetKind === "earbuds" ? "Audífonos" : (headsetKind === "phone" ? "Celular" : "Headset"))
+        headsetKind = (kind === "earbuds" || kind === "phone" || kind === "laptop") ? kind : "headset"
+        headsetName = name || (headsetKind === "earbuds" ? "Audífonos" : (headsetKind === "phone" ? "Celular" : (headsetKind === "laptop" ? "Laptop" : "Headset")))
         headsetBattery = disc ? -1 : (isNaN(bat) ? -1 : bat)
         headsetVia = via || ""
         headsetEvent = disc ? "disconnected" : "connected"

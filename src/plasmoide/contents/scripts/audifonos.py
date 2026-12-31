@@ -260,7 +260,7 @@ def scan_wired_and_usb_headphones() -> dict[str, dict[str, Any]]:
 
 
 def scan_kdeconnect_phones() -> dict[str, dict[str, Any]]:
-    """Detecta celulares/tablets conectados en IslaDrop (KDE Connect) vía D-Bus de sesión."""
+    """Detecta celulares/tablets y laptops/PCs conectados en IslaDrop (KDE Connect) vía D-Bus de sesión."""
     ids_out = _run_capture(["kdeconnect-cli", "-a", "--id-only"], timeout=2.0)
     if not ids_out.strip():
         return {}
@@ -297,9 +297,13 @@ def scan_kdeconnect_phones() -> dict[str, dict[str, Any]]:
         if not props.get("isReachable", True) or not props.get("isPaired", True):
             continue
         dtype = str(props.get("type") or "").strip().lower()
-        if dtype not in ("phone", "smartphone", "tablet"):
+        if dtype in ("phone", "smartphone", "tablet"):
+            kind = "phone"
+        elif dtype in ("laptop", "desktop", "pc", "computer"):
+            kind = "laptop"
+        else:
             continue
-        name = str(props.get("name") or "Celular").strip()
+        name = str(props.get("name") or ("Laptop" if kind == "laptop" else "Celular")).strip()
 
         battery = -1
         bat_out = _run_capture(
@@ -326,7 +330,7 @@ def scan_kdeconnect_phones() -> dict[str, dict[str, Any]]:
         dev_id = f"kdeconnect:{dev_uid}"
         found[dev_id] = {
             "id": dev_id,
-            "kind": "phone",
+            "kind": kind,
             "name": name,
             "battery": battery,
             "via": "IslaDrop",
@@ -591,6 +595,11 @@ def trigger_preview(preset: str, custom_name: str = "", custom_bat: str = "", cu
         kind = "phone"
         name = custom_name or "iPhone 17"
         bat = -1 if ev == "disconnected" else (int(custom_bat) if custom_bat.lstrip("-").isdigit() else 84)
+        via = "IslaDrop"
+    elif raw in ("laptop", "macbook", "portatil", "portátil", "pc", "thinkpad", "notebook", "computadora"):
+        kind = "laptop"
+        name = custom_name or "Laptop"
+        bat = -1 if ev == "disconnected" else (int(custom_bat) if custom_bat.lstrip("-").isdigit() else 78)
         via = "IslaDrop"
     elif raw in ("usb", "cable", "jack", "wired"):
         kind = "headset"
