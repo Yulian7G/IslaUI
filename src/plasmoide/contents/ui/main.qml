@@ -789,8 +789,8 @@ PlasmoidItem {
         statusMenu = ""
         var wasOpen = headsetOpen
         var disc = ev === "disconnected"
-        headsetKind = kind === "earbuds" ? "earbuds" : "headset"
-        headsetName = name || (headsetKind === "earbuds" ? "Audífonos" : "Headset")
+        headsetKind = (kind === "earbuds" || kind === "phone") ? kind : "headset"
+        headsetName = name || (headsetKind === "earbuds" ? "Audífonos" : (headsetKind === "phone" ? "Celular" : "Headset"))
         headsetBattery = disc ? -1 : (isNaN(bat) ? -1 : bat)
         headsetVia = via || ""
         headsetEvent = disc ? "disconnected" : "connected"
@@ -3232,7 +3232,7 @@ PlasmoidItem {
                 var pillBottom = top + (pill.height > 0 ? (pill.y + pill.height - 2) : 33)
                 var from = root.barHidden ? top : (root.barMode ? pillBottom : (p ? top + p.height : top))
                 var card = (!p ? top + 70 : (root.barMode ? top + 58 : top + p.height + 20))
-                           + root.islandLift + (toasts.count > 0 ? 112 : 0)
+                           + root.islandLift
                 attach = Math.round(from)
                 lead = Math.max(12, Math.round(card - 2 - from))
             }

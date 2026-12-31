@@ -11,7 +11,7 @@ Item {
     property bool open: false
     property bool rapido: false
     property bool frostOk: false
-    property string deviceKind: "earbuds"    // "earbuds" (AirPods Pro 3D) | "headset" (AirPods Max 3D)
+    property string deviceKind: "earbuds"    // "earbuds" (AirPods Pro 3D) | "headset" (AirPods Max 3D) | "phone" (iPhone IslaDrop 3D)
     property string eventKind: "connected"   // "connected" (salen) | "disconnected" (regresan al estuche)
     property string deviceName: "AirPods Pro"
     property int battery: 88                 // 0..100, o -1 si es por cable / USB sin batería
@@ -119,7 +119,7 @@ Item {
                 NumberAnimation {
                     target: hi; property: "introP"
                     from: 1; to: 0
-                    duration: hi.rapido ? 680 : 1450
+                    duration: hi.rapido ? 620 : (hi.deviceKind === "phone" ? 1120 : 1450)
                     easing.type: Easing.InOutQuad
                 }
                 PropertyAction { target: hi; property: "introDone"; value: true }
@@ -159,7 +159,7 @@ Item {
                 NumberAnimation {
                     target: hi; property: "introP"
                     from: 0; to: 1
-                    duration: hi.rapido ? 880 : (hi.deviceKind === "earbuds" ? 1850 : 1780)
+                    duration: hi.rapido ? 760 : (hi.deviceKind === "phone" ? 1320 : (hi.deviceKind === "earbuds" ? 1850 : 1780))
                     easing.type: Easing.Linear
                 }
                 PropertyAction { target: hi; property: "introDone"; value: true }
@@ -259,7 +259,14 @@ Item {
         height: hi.cardH
         acceptedButtons: Qt.LeftButton
         cursorShape: Qt.PointingHandCursor
-        onClicked: hi.closeRequested()
+        onClicked: {
+            if (hi.deviceKind === "phone" && !hi.isDisconnect && hi.host && hi.host.openDrop) {
+                hi.closeRequested()
+                hi.host.openDrop()
+            } else {
+                hi.closeRequested()
+            }
+        }
     }
 
     // ---- Contenido escalonado con Cascade + Emerge + curvas de rebote IslaUI ----
@@ -317,7 +324,11 @@ Item {
                     height: stage3d.sz * 9
                     x: -(hi.frameIdx % 16) * stage3d.sz
                     y: -Math.floor(hi.frameIdx / 16) * stage3d.sz
-                    source: Qt.resolvedUrl("../images/" + (hi.deviceKind === "earbuds" ? "airpods_intro_3d.webp" : "headset_intro_3d.webp"))
+                    source: Qt.resolvedUrl("../images/" + (hi.deviceKind === "earbuds"
+                                                       ? "airpods_intro_3d.webp"
+                                                       : (hi.deviceKind === "phone"
+                                                          ? "iphone_islaui_3d.webp"
+                                                          : "headset_intro_3d.webp")))
                     smooth: true
                     mipmap: true
                     asynchronous: false

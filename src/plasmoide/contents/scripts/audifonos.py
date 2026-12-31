@@ -12,6 +12,7 @@ import json
 import os
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -258,9 +259,85 @@ def scan_wired_and_usb_headphones() -> dict[str, dict[str, Any]]:
     return found
 
 
+def scan_kdeconnect_phones() -> dict[str, dict[str, Any]]:
+    """Detecta celulares/tablets conectados en IslaDrop (KDE Connect) vía D-Bus de sesión."""
+    ids_out = _run_capture(["kdeconnect-cli", "-a", "--id-only"], timeout=2.0)
+    if not ids_out.strip():
+        return {}
+
+    found: dict[str, dict[str, Any]] = {}
+    for raw_id in ids_out.splitlines():
+        dev_uid = raw_id.strip()
+        if not dev_uid or not re.match(r"^[A-Za-z0-9_-]+$", dev_uid):
+            continue
+        obj_path = f"/modules/kdeconnect/devices/{dev_uid}"
+        props_out = _run_capture(
+            [
+                "busctl",
+                "--user",
+                "--json=short",
+                "call",
+                "org.kde.kdeconnect",
+                obj_path,
+                "org.freedesktop.DBus.Properties",
+                "GetAll",
+                "s",
+                "org.kde.kdeconnect.device",
+            ],
+            timeout=2.0,
+        )
+        if not props_out.strip():
+            continue
+        try:
+            props = _unwrap_busctl_variant(json.loads(props_out).get("data", [{}])[0])
+        except (ValueError, IndexError, KeyError, TypeError):
+            continue
+        if not isinstance(props, dict):
+            continue
+        if not props.get("isReachable", True) or not props.get("isPaired", True):
+            continue
+        dtype = str(props.get("type") or "").strip().lower()
+        if dtype not in ("phone", "smartphone", "tablet"):
+            continue
+        name = str(props.get("name") or "Celular").strip()
+
+        battery = -1
+        bat_out = _run_capture(
+            [
+                "busctl",
+                "--user",
+                "--json=short",
+                "get-property",
+                "org.kde.kdeconnect",
+                f"{obj_path}/battery",
+                "org.kde.kdeconnect.device.battery",
+                "charge",
+            ],
+            timeout=1.5,
+        )
+        if bat_out.strip():
+            try:
+                val = _unwrap_busctl_variant(json.loads(bat_out).get("data"))
+                if isinstance(val, (int, float)) and val >= 0:
+                    battery = max(0, min(100, int(round(val))))
+            except (ValueError, KeyError, TypeError):
+                pass
+
+        dev_id = f"kdeconnect:{dev_uid}"
+        found[dev_id] = {
+            "id": dev_id,
+            "kind": "phone",
+            "name": name,
+            "battery": battery,
+            "via": "IslaDrop",
+        }
+    return found
+
+
 def current_devices() -> dict[str, dict[str, Any]]:
     devs = scan_wired_and_usb_headphones()
     devs.update(scan_bluez_headphones())
+    devs.update(scan_kdeconnect_phones())
     return devs
 
 
@@ -371,7 +448,7 @@ def detect_new_connection() -> dict[str, Any] | None:
     return None
 
 
-def wait_for_event(timeout_s: float = 25.0) -> None:
+def wait_for_event(timeout_s: float = 8.0) -> None:
     ev = detect_new_connection()
     if ev is not None:
         print(json.dumps(ev, ensure_ascii=False), flush=True)
@@ -379,6 +456,7 @@ def wait_for_event(timeout_s: float = 25.0) -> None:
 
     procs: list[subprocess.Popen[str]] = []
     env = dict(os.environ, LC_ALL="C.UTF-8", LANGUAGE="C")
+    stdbuf_bin = shutil.which("stdbuf")
 
     def cleanup(*_args: Any) -> None:
         for p in procs:
@@ -399,19 +477,13 @@ def wait_for_event(timeout_s: float = 25.0) -> None:
     signal.signal(signal.SIGINT, lambda *_a: (cleanup(), sys.exit(0)))
 
     try:
-        for cmd in (
+        cmds = [
             ["pactl", "subscribe"],
-            [
-                "dbus-monitor",
-                "--system",
-                "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
-            ],
-            [
-                "dbus-monitor",
-                "--system",
-                "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager',member='InterfacesAdded'",
-            ],
-        ):
+            ["dbus-monitor", "--system", "--profile", "type='signal',sender='org.bluez'"],
+            ["dbus-monitor", "--session", "--profile", "type='signal',path_namespace='/modules/kdeconnect'"],
+        ]
+        for raw_cmd in cmds:
+            cmd = [stdbuf_bin, "-oL"] + raw_cmd if stdbuf_bin else raw_cmd
             try:
                 p = subprocess.Popen(
                     cmd,
@@ -426,40 +498,69 @@ def wait_for_event(timeout_s: float = 25.0) -> None:
                 pass
 
         deadline = time.monotonic() + timeout_s
+        delayed_recheck_at: float | None = None
         while True:
             ev = pop_test_event()
             if ev is not None:
                 print(json.dumps(ev, ensure_ascii=False), flush=True)
                 return
 
-            rem = deadline - time.monotonic()
+            now_m = time.monotonic()
+            rem = deadline - now_m
             if rem <= 0:
+                ev = detect_new_connection()
+                if ev is not None:
+                    print(json.dumps(ev, ensure_ascii=False), flush=True)
                 return
+
+            wait_s = min(0.8, rem)
+            if delayed_recheck_at is not None:
+                wait_s = min(wait_s, max(0.02, delayed_recheck_at - now_m))
 
             fds = [p.stdout for p in procs if p.stdout is not None and p.poll() is None]
             if not fds:
-                time.sleep(min(1.0, rem))
+                time.sleep(min(0.8, rem))
                 ev = detect_new_connection()
                 if ev is not None:
                     print(json.dumps(ev, ensure_ascii=False), flush=True)
                     return
                 continue
 
-            ready, _, _ = select.select(fds, [], [], min(0.8, rem))
-            if not ready:
-                continue
-
+            ready, _, _ = select.select(fds, [], [], wait_s)
             relevant = False
-            for rfd in ready:
-                line = rfd.readline()
-                if not line:
-                    continue
-                low = line.lower()
-                if any(k in low for k in ("sink", "card", "device1", "battery1", "connected", "mediatransport1")):
-                    relevant = True
-
-            if relevant:
-                time.sleep(0.22)
+            if ready:
+                for rfd in ready:
+                    line = rfd.readline()
+                    if not line:
+                        continue
+                    low = line.lower()
+                    if low.startswith("#"):
+                        continue
+                    if any(
+                        k in low
+                        for k in (
+                            "sink",
+                            "card",
+                            "propertieschanged",
+                            "interfacesadded",
+                            "interfacesremoved",
+                            "linkschanged",
+                            "devicevisibilitychanged",
+                            "pairstatechanged",
+                            "deviceadded",
+                            "deviceremoved",
+                        )
+                    ):
+                        relevant = True
+                if relevant:
+                    time.sleep(0.14)
+                    ev = detect_new_connection()
+                    if ev is not None:
+                        print(json.dumps(ev, ensure_ascii=False), flush=True)
+                        return
+                    delayed_recheck_at = time.monotonic() + 0.85
+            elif delayed_recheck_at is not None and time.monotonic() >= delayed_recheck_at:
+                delayed_recheck_at = None
                 ev = detect_new_connection()
                 if ev is not None:
                     print(json.dumps(ev, ensure_ascii=False), flush=True)
@@ -486,6 +587,11 @@ def trigger_preview(preset: str, custom_name: str = "", custom_bat: str = "", cu
         name = custom_name or "AirPods Max"
         bat = -1 if ev == "disconnected" else (int(custom_bat) if custom_bat.lstrip("-").isdigit() else 94)
         via = "Bluetooth"
+    elif raw in ("phone", "iphone", "celular", "movil", "móvil", "isladrop", "telefono", "teléfono"):
+        kind = "phone"
+        name = custom_name or "iPhone 17"
+        bat = -1 if ev == "disconnected" else (int(custom_bat) if custom_bat.lstrip("-").isdigit() else 84)
+        via = "IslaDrop"
     elif raw in ("usb", "cable", "jack", "wired"):
         kind = "headset"
         name = custom_name or "Audífonos Studio"
@@ -525,7 +631,7 @@ def trigger_preview(preset: str, custom_name: str = "", custom_bat: str = "", cu
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "snapshot"
     if cmd == "wait":
-        wait_for_event(25.0)
+        wait_for_event(8.0)
     elif cmd == "probar":
         preset = sys.argv[2] if len(sys.argv) > 2 else "airpods"
         cname = sys.argv[3] if len(sys.argv) > 3 else ""
