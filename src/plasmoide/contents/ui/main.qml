@@ -1871,7 +1871,7 @@ PlasmoidItem {
                 return
             }
         }
-        if (dnd) return
+        if (info ? info.silenced : dnd) return
         var b = decodeEntities((body || "").replace(/<[^>]*>/g, "")).replace(/\n/g, " ")
         var sm = decodeEntities(summary || "")
         var name = app || desktopEntry || ""

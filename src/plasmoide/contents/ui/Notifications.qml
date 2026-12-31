@@ -12,6 +12,17 @@ Item {
         groupMode: NotificationManager.Notifications.GroupDisabled
     }
 
+    // «No molestar»: el de la isla o el de Plasma, con las mismas excepciones que las tarjetas de Plasma
+    NotificationManager.Settings { id: plasma }
+    function silenced(m) {
+        if (!(nroot.host.dnd || plasma.notificationsInhibitedUntil.getTime() > Date.now() || plasma.notificationsInhibitedByApplication
+              || (plasma.inhibitNotificationsWhenFullscreen && plasma.fullscreenFocused)
+              || (plasma.inhibitNotificationsWhenScreensMirrored && plasma.screensMirrored))) return false
+        if (m.urgency === NotificationManager.Notifications.CriticalUrgency && plasma.criticalPopupsInDoNotDisturbMode) return false
+        return plasma.doNotDisturbPopupWhitelistedApplications.indexOf(m.desktopEntry) < 0
+            && plasma.doNotDisturbPopupWhitelistedServices.indexOf(m.notifyRcName) < 0
+    }
+
     function behaviorOf(d) {
         return d.resident ? NotificationManager.Notifications.None : NotificationManager.Notifications.Close
     }
@@ -53,10 +64,13 @@ Item {
             onSigChanged: if (ready) push(true)
             function push(isUpdate) {
                 if (!nroot.host) return
+                var quiet = nroot.silenced(model)
                 if (!isUpdate) {
                     var c = model.created
                     var fresh = c ? (Date.now() - c.getTime()) < 4000 : nroot.host.startupDone
                     if (!fresh) return
+                    // Plasma deja el sonido a quien dibuja la tarjeta
+                    if (!quiet) notifModel.playSoundHint(notifModel.index(row, 0))
                 }
                 var names = model.actionNames || [], labels = model.actionLabels || []
                 var acts = []
@@ -64,7 +78,7 @@ Item {
                     if (names[i] && names[i] !== "default" && labels[i]) acts.push({ "id": names[i], "label": labels[i] })
                 nroot.host.pushNotification(model.summary, model.body, model.applicationIconName || "",
                                             model.applicationName || "", model.desktopEntry || "", model.iconName || "",
-                                            { "key": nid, "actions": acts, "urls": (model.urls || []).map(String), "hasDefault": !!model.hasDefaultAction,
+                                            { "key": nid, "silenced": quiet, "actions": acts, "urls": (model.urls || []).map(String), "hasDefault": !!model.hasDefaultAction,
                                               "hasReply": !!model.hasReplyAction,
                                               "replyLabel": model.replyActionLabel || "",
                                               "replyHint": model.replyPlaceholderText || "",
