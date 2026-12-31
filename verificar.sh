@@ -27,5 +27,6 @@ if [ -x "$lint" ]; then
     r=$(find src instalador -name '*.qml' -exec "$lint" {} + 2>&1 | grep -i 'syntax\|Expected token')
     [ -z "$r" ] || { echo "$r" | head; mal=1; }
 fi
+for f in pruebas/*.sh; do bash "$f" || mal=1; done
 [ "$mal" = 0 ] || { echo "Hay errores: no se genera el instalador."; exit 1; }
 echo "Verificación correcta"

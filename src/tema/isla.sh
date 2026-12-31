@@ -88,11 +88,19 @@ install_icons() {
     } > "$dir/index.theme"
 }
 
+gtk_css_limpiar() { [ ! -f "$1" ] || sed -i --follow-symlinks "/^@import 'isla.css';$/d" "$1" || true; }
 # semáforo en las apps GTK (no pasan por la barra de KWin)
 gtk_css() {
     local v f
     for v in gtk-3.0 gtk-4.0; do
-        mkdir -p "$cfg/$v"; f="$cfg/$v/gtk.css"; touch "$f"
+        mkdir -p "$cfg/$v"; f="$cfg/$v/gtk.css"
+        # muchos temas ponen aquí un enlace a su carpeta: se aparta y se importa, para no escribir dentro del tema
+        if [ -L "$f" ]; then
+            gtk_css_limpiar "$f"      # versiones anteriores sí escribían
+            mv -f "$f" "$f.isla-enlace"
+            [ ! -e "$f.isla-enlace" ] || echo "@import 'gtk.css.isla-enlace';" > "$f"
+        fi
+        touch "$f"
         if [ $v = gtk-3.0 ]; then cp "$here/gtk/isla-gtk3.css" "$cfg/$v/isla.css"
         else cp "$here/gtk/isla-gtk.css" "$cfg/$v/isla.css"; fi
         grep -qF "@import 'isla.css';" "$f" || { { echo "@import 'isla.css';"; cat "$f"; } > "$f.isla" && cat "$f.isla" > "$f"; rm -f "$f.isla"; }
@@ -291,12 +299,22 @@ quitar)
     chrome_remove
     for v in gtk-3.0 gtk-4.0; do
         rm -f "$cfg/$v/isla.css"
-        [ -f "$cfg/$v/gtk.css" ] && sed -i "/^@import 'isla.css';$/d" "$cfg/$v/gtk.css"
+        f="$cfg/$v/gtk.css"
+        gtk_css_limpiar "$f"
+        if [ -L "$f.isla-enlace" ]; then
+            # si después elegiste otro tema, manda ese; lo que añadiste a mano queda en gtk.css.isla-cambios
+            if [ -L "$f" ]; then rm -f "$f.isla-enlace"
+            else
+                [ ! -f "$f" ] || sed -i "/^@import 'gtk.css.isla-enlace';$/d" "$f"
+                [ ! -s "$f" ] || mv -f "$f" "$f.isla-cambios"
+                mv -f "$f.isla-enlace" "$f"
+            fi
+        fi
     done
     if [ -e "$bak" ]; then
         while IFS='|' read -r f g n v; do
             if [ "$n" = ColorScheme ]; then
-                plasma-apply-colorscheme "${v:-BreezeDark}" >/dev/null || true
+                plasma-apply-colorscheme "${v:-BreezeLight}" >/dev/null || true
             elif [ "$f" = plasmarc ]; then
                 plasma-apply-desktoptheme "${v:-default}" >/dev/null 2>&1 || true
             elif [ -n "$v" ]; then
