@@ -774,6 +774,58 @@ PlasmoidItem {
             root.acState = v
         }
     }
+    // Audífonos y headsets (experimental): gota 3D al conectar o desconectar Bluetooth, USB o jack 3.5 mm
+    property bool headsetOpen: false
+    property string headsetKind: "earbuds"
+    property string headsetName: ""
+    property int headsetBattery: -1
+    property string headsetVia: ""
+    property string headsetEvent: "connected"
+    property int headsetNonce: 0
+    Timer { id: headsetAutoHide; interval: 5400; onTriggered: root.headsetOpen = false }
+    function showHeadset(kind, name, bat, via, ev) {
+        pillPlayerOpen = false
+        ccOpen = false
+        statusMenu = ""
+        var wasOpen = headsetOpen
+        var disc = ev === "disconnected"
+        headsetKind = kind === "earbuds" ? "earbuds" : "headset"
+        headsetName = name || (headsetKind === "earbuds" ? "Audífonos" : "Headset")
+        headsetBattery = disc ? -1 : (isNaN(bat) ? -1 : bat)
+        headsetVia = via || ""
+        headsetEvent = disc ? "disconnected" : "connected"
+        if (!wasOpen) {
+            if (disc) kickPill()
+            else { bouncePill(); sound("aparece") }
+        } else {
+            kickPill()
+        }
+        headsetOpen = true
+        headsetNonce++
+        headsetAutoHide.interval = disc ? 2800 : 5400
+        headsetAutoHide.restart()
+    }
+    P5Support.DataSource {
+        id: headsetWatch
+        engine: "executable"
+        function arm() {
+            connectSource("python3 \"" + root.scriptDir + "/audifonos.py\" wait # " + Turno.s("main:audifonos"))
+        }
+        Component.onCompleted: arm()
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            var out = (data["stdout"] || "").trim()
+            if (out !== "" && out.charAt(0) === "{") {
+                try {
+                    var ev = JSON.parse(out)
+                    if (ev && (ev.event === "connected" || ev.event === "disconnected")) {
+                        root.showHeadset(ev.kind || "headset", ev.name || "Audífonos", ev.battery !== undefined ? parseInt(ev.battery) : -1, ev.via || "", ev.event)
+                    }
+                } catch (e) { }
+            }
+            arm()
+        }
+    }
     readonly property real iconVol: lastVol >= 0 ? lastVol : stVol
     readonly property bool iconMuted: lastVol >= 0 ? lastMuted : stMuted
     // Red: avisa al momento de un cambio y así el icono no espera a la siguiente revisión
@@ -2030,6 +2082,10 @@ PlasmoidItem {
                 else if (order.kind === "assistant" && order.text.indexOf("@focus:") === 0) root.focusFor(parseInt(order.text.slice(7)))
                 else if (order.kind === "assistant" && order.text === "@focusoff") root.focusOff()
                 else if (order.kind === "assistant" && order.text === "@ajustes") { if (spotlight.item) spotlight.item.close(); root.openSettings() }
+                else if (order.kind === "assistant" && order.text.indexOf("@audifonos:") === 0) {
+                    var hp = order.text.slice(11).split("|")
+                    root.showHeadset(hp[0] || "earbuds", hp[1] || "AirPods Pro", hp.length > 2 ? parseInt(hp[2]) : 88, hp.length > 3 ? hp[3] : "Bluetooth", hp.length > 4 ? hp[4] : "connected")
+                }
                 else if (assistant.item && order.kind === "assistant") { if (spotlight.item) spotlight.item.close(); assistant.item.toggle(order.text) }
                 else if (spotlight.item && order.kind === "toggle") spotlight.item.toggle()
                 else if (spotlight.item && order.kind === "query") spotlight.item.query(order.text)
@@ -2109,7 +2165,7 @@ PlasmoidItem {
         readonly property string mode: root.notifVisible ? "notif" : (hasMedia ? "media" : (job ? "job" : (root.timerText !== "" ? "timer" : "idle")))
         readonly property bool hovered: hh.hovered
         readonly property bool pillHovered: pillHover.hovered
-        readonly property bool popupOpen: root.ccOpen || root.statusMenu !== "" || root.pillPlayerOpen
+        readonly property bool popupOpen: root.ccOpen || root.statusMenu !== "" || root.pillPlayerOpen || root.headsetOpen
         readonly property bool darkTheme: Kirigami.Theme.backgroundColor.hslLightness < 0.5
         // Panel sin fondo: el color (blanco o negro) se elige según la claridad del fondo de pantalla detrás del panel
         property string wpPath: ""
@@ -3128,6 +3184,106 @@ PlasmoidItem {
             }
         }
 
+        property bool headsetKeep: false
+        Timer {
+            id: headsetHide
+            interval: root.rapido ? 200 : 500
+            onTriggered: {
+                compact.headsetKeep = false
+                if (!root.headsetOpen) root.kickPill()
+            }
+        }
+        Connections {
+            target: root
+            function onHeadsetOpenChanged() {
+                if (root.headsetOpen) {
+                    compact.headsetKeep = true
+                    headsetHide.stop()
+                    headsetDialog.place()
+                } else {
+                    headsetHide.restart()
+                }
+            }
+            function onHeadsetNonceChanged() {
+                if (root.headsetOpen) {
+                    headsetDialog.place()
+                    headsetCard.triggerIntro()
+                }
+            }
+        }
+
+        // ===== Conexión/desconexión de audífonos brotando como gota líquida desde la píldora =====
+        PlasmaCore.Dialog {
+            id: headsetDialog
+            type: PlasmaCore.Dialog.Notification
+            flags: Qt.WindowDoesNotAcceptFocus
+            visible: root.headsetOpen || compact.headsetKeep
+            backgroundHints: PlasmaCore.Types.NoBackground
+            location: PlasmaCore.Types.Floating
+            hideOnWindowDeactivate: false
+
+            readonly property var panelWin: compact.panelWin
+            property real attach: 0
+            property real lead: 22
+
+            function place() {
+                var p = compact.panelWin
+                var top = !p ? compact.Screen.virtualY : p.y
+                var pillBottom = top + (pill.height > 0 ? (pill.y + pill.height - 2) : 33)
+                var from = root.barHidden ? top : (root.barMode ? pillBottom : (p ? top + p.height : top))
+                var card = (!p ? top + 70 : (root.barMode ? top + 58 : top + p.height + 20))
+                           + root.islandLift + (toasts.count > 0 ? 112 : 0)
+                attach = Math.round(from)
+                lead = Math.max(12, Math.round(card - 2 - from))
+            }
+
+            onVisibleChanged: if (visible) place()
+            Component.onCompleted: place()
+
+            x: panelWin ? Math.round(panelWin.x + panelWin.width / 2 - width / 2)
+                        : Math.round(compact.Screen.virtualX + (compact.Screen.width - width) / 2)
+            y: attach
+
+            mainItem: Item {
+                id: headsetRoot
+                readonly property real wantedH: Math.ceil(headsetDialog.lead + 96 + 22)
+                implicitWidth: 384
+                implicitHeight: wantedH
+                Layout.minimumWidth: 384
+                Layout.preferredWidth: 384
+                Layout.maximumWidth: 384
+                Layout.minimumHeight: wantedH
+                Layout.preferredHeight: wantedH
+                Layout.maximumHeight: wantedH
+
+                Frost { id: headsetFrost; target: headsetRoot; running: headsetDialog.visible; interval: 16; eager: true }
+
+                HeadsetIsland {
+                    id: headsetCard
+                    anchors.fill: parent
+                    host: root
+                    open: root.headsetOpen
+                    rapido: root.rapido
+                    frostOk: headsetFrost.ok
+                    lead: headsetDialog.lead
+                    deviceKind: root.headsetKind
+                    eventKind: root.headsetEvent
+                    deviceName: root.headsetName
+                    battery: root.headsetBattery
+                    via: root.headsetVia
+                    txtRender: root.txtRender
+                    onHoveredChanged: {
+                        if (hovered) headsetAutoHide.stop()
+                        else if (root.headsetOpen) headsetAutoHide.restart()
+                    }
+                    onCloseRequested: {
+                        headsetAutoHide.stop()
+                        root.headsetOpen = false
+                    }
+                }
+            }
+        }
+
         // ===== Notificaciones estilo Tahoe: toda la pila vive en UNA sola ventana =====
         // Así las orillas no parpadean al llegar otra y al desplegar las tarjetas salen en cascada
         Loader {
@@ -3147,7 +3303,7 @@ PlasmoidItem {
         // con notificaciones a la vista, el progreso se coloca debajo de ellas
         Binding { target: jobsLoader.item; property: "extraY"; when: jobsLoader.item !== null; value: toasts.count > 0 ? (jobsLoader.item && jobsLoader.item.floating ? 140 : 112) : 0 }
 
-        Connections { target: root; function onIslandLiftChanged() { toastWin.place() } }
+        Connections { target: root; function onIslandLiftChanged() { headsetDialog.place(); toastWin.place() } }
 
         PlasmaCore.Dialog {
             id: toastWin
