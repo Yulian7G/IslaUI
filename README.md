@@ -1,3 +1,4 @@
+[README.md](https://github.com/user-attachments/files/37097341/README.md)
 <div align="center">
 
 <img src="docs/iconos/isla.png" width="140" alt="Logo de IslaUI">
@@ -17,7 +18,7 @@ Creado por **Julian G**.
 
 [Instalar](#-instalar-en-3-pasos) · [Centro de control](#-centro-de-control) · [Qué trae](#-qué-trae) · [Así se ve](#-así-se-ve) · [Requisitos](#-requisitos) · [Desinstalar](#-desinstalar) · [Privacidad](#-privacidad)
 
-<img src="docs/centro-de-control.jpg" alt="El centro de control de IslaUI: notificaciones, widgets y controles a pantalla completa">
+<img src="docs/escritorio.jpg" alt="El escritorio de IslaUI con la isla, la barra, los widgets y el dock">
 
 </div>
 
@@ -40,6 +41,10 @@ Puedes elegir qué partes instalar. Antes de instalar paquetes se te pregunta.
 **Para actualizar:** Configuración de Isla → Actualizaciones de IslaUI → Descargar e instalar.
 
 ## 🎛️ Centro de control
+
+<div align="center">
+<img src="docs/centro-de-control.jpg" alt="El centro de control de IslaUI: notificaciones, widgets y controles a pantalla completa">
+</div>
 
 Se abre a pantalla completa, con el fondo desenfocado: las notificaciones a la izquierda, tus widgets al centro y los controles a la derecha.
 
@@ -125,10 +130,6 @@ Hechos para IslaUI, en 4K. El mar también viene animado, oscuro o claro.
 </div>
 
 ## 👀 Así se ve
-
-<div align="center">
-<img src="docs/escritorio.jpg" alt="El escritorio de IslaUI con la isla, la barra, los widgets y el dock">
-</div>
 
 | Faro, el buscador | Archivos |
 |:---:|:---:|
