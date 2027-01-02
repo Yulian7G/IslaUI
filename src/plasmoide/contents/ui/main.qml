@@ -445,6 +445,21 @@ PlasmoidItem {
     property real lastVol: -1
     property bool lastMuted: false
     property real lastBri: -1
+    property bool kbdOsdVisible: false
+    property string kbdOsdCode: ""
+    property string kbdOsdName: ""
+    property int kbdOsdNonce: 0
+    Timer { id: kbdOsdTimer; interval: 1800; onTriggered: root.kbdOsdVisible = false }
+    Timer { id: kbdOsdHide; interval: 300 }
+    onKbdOsdVisibleChanged: if (kbdOsdVisible) kbdOsdHide.stop(); else kbdOsdHide.restart()
+    function showKbdOsd(code, name) {
+        if (root.ccOpen) return
+        kbdOsdCode = code
+        kbdOsdName = name
+        kbdOsdNonce++
+        kbdOsdVisible = true
+        kbdOsdTimer.restart()
+    }
 
     property real pillPulse: 0
     Timer { id: pillPulseBack; interval: 140; onTriggered: root.pillPulse = 0 }
@@ -657,6 +672,16 @@ PlasmoidItem {
             if (cambio && waitRest.running) waitRest.restart()
         }
     }
+    // Distribución del teclado, igual que el volumen y el brillo: directa de Plasma (ver Teclado.qml)
+    Loader { id: kbdNat; source: "Teclado.qml" }
+    readonly property bool kbdNativo: kbdNat.item ? kbdNat.item.listo === true : false
+    Connections {
+        target: kbdNat.item
+        function onCambio() {
+            if (!root.kbdNativo) return
+            root.showKbdOsd(kbdNat.item.code, kbdNat.item.label)
+        }
+    }
     function ponerVolumen(x) {
         if (volNativo) volNat.item.poner(x)
         else mediaCmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume @DEFAULT_AUDIO_SINK@ " + Math.round(x * 100) + "%")
@@ -747,6 +772,7 @@ PlasmoidItem {
         else if (n === "next") b = "<path " + F + " d='M4.5 6.2l8 5.8-8 5.8z'/><path " + F + " d='M12.5 6.2l8 5.8-8 5.8z'/>"
         else if (n === "play") b = "<path " + F + " d='M7.5 4.8l12 7.2-12 7.2z'/>"
         else if (n === "pause") b = "<rect " + F + " x='6' y='4.8' width='4' height='14.4' rx='1.2'/><rect " + F + " x='14' y='4.8' width='4' height='14.4' rx='1.2'/>"
+        else if (n === "keyboard") b = "<rect " + S + " x='2.5' y='5.5' width='19' height='13' rx='2.6'/><path " + S + " d='M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M6.5 12.5h.01M10 12.5h.01M13.5 12.5h.01M17 12.5h.01M8 15.5h8'/>"
         else b = barSpeaker(c, n === "speakerMuted" ? 0 : (n === "speakerLow" ? 1 : 3), n === "speakerMuted")
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='96' height='96'>" + b + "</svg>")
     }
@@ -3331,6 +3357,133 @@ PlasmoidItem {
                     onCloseRequested: {
                         headsetAutoHide.stop()
                         root.headsetOpen = false
+                    }
+                }
+            }
+        }
+
+        // ===== OSD de cambio de idioma / distribución del teclado (bajo la píldora, sin robar foco) =====
+        PlasmaCore.Dialog {
+            id: kbdDialog
+            type: PlasmaCore.Dialog.Notification
+            flags: Qt.WindowDoesNotAcceptFocus
+            visible: root.kbdOsdVisible || kbdOsdHide.running
+            backgroundHints: PlasmaCore.Types.NoBackground
+            location: PlasmaCore.Types.Floating
+            hideOnWindowDeactivate: false
+
+            readonly property var panelWin: compact.panelWin
+            property real attach: 54
+            function place() {
+                var p = compact.panelWin
+                var top = !p ? compact.Screen.virtualY : p.y
+                attach = Math.round((!p ? top + 64 : (root.barMode ? top + 54 : top + p.height + 16)) + root.islandLift)
+            }
+            onVisibleChanged: if (visible) place()
+            Component.onCompleted: place()
+
+            x: panelWin ? Math.round(panelWin.x + panelWin.width / 2 - width / 2)
+                        : Math.round(compact.Screen.virtualX + (compact.Screen.width - width) / 2)
+            y: attach + (root.pillPlayerOpen ? 194 : ((root.headsetOpen || toasts.count > 0) ? 112 : 0))
+
+            mainItem: Item {
+                id: kbdRoot
+                implicitWidth: 384
+                implicitHeight: 68
+                Layout.minimumWidth: 384
+                Layout.preferredWidth: 384
+                Layout.maximumWidth: 384
+                Layout.minimumHeight: 68
+                Layout.preferredHeight: 68
+                Layout.maximumHeight: 68
+
+                Frost { id: kbdFrost; target: kbdRoot; running: kbdDialog.visible; interval: 16; eager: true }
+
+                property real showP: root.kbdOsdVisible ? 1 : 0
+                Behavior on showP {
+                    NumberAnimation {
+                        duration: root.rapido ? 120 : (root.kbdOsdVisible ? 320 : 220)
+                        easing.type: root.kbdOsdVisible && !root.rapido ? Easing.OutBack : Easing.OutCubic
+                        easing.overshoot: 1.15
+                    }
+                }
+                property real bump: 1.0
+                SequentialAnimation {
+                    id: kbdBump
+                    NumberAnimation { target: kbdRoot; property: "bump"; to: 1.05; duration: 90; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: kbdRoot; property: "bump"; to: 1.0; duration: 240; easing.type: Easing.OutBack }
+                }
+                Connections {
+                    target: root
+                    function onKbdOsdNonceChanged() {
+                        kbdDialog.place()
+                        if (!root.rapido && kbdRoot.showP > 0.2) kbdBump.restart()
+                    }
+                }
+
+                Rectangle {
+                    id: kbdPill
+                    property bool isGlass: true
+                    readonly property real targetW: Math.max(128, Math.min(344, kbdRow.implicitWidth + 26))
+                    width: targetW
+                    Behavior on width { NumberAnimation { duration: root.rapido ? 0 : 200; easing.type: Easing.OutCubic } }
+                    height: 44
+                    radius: 22
+                    x: Math.round((parent.width - width) / 2)
+                    y: 10 - (1 - kbdRoot.showP) * 14
+                    opacity: Math.max(0, Math.min(1, kbdRoot.showP * 1.4))
+                    scale: (0.78 + 0.22 * kbdRoot.showP) * kbdRoot.bump
+                    transformOrigin: Item.Center
+                    color: Qt.alpha(Kirigami.Theme.backgroundColor, kbdFrost.ok ? 0.42 : 0.90)
+                    border.width: 1
+                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.14)
+                    LiquidRimVivo { radius: kbdPill.radius; k: 1.3 }
+
+                    RowLayout {
+                        id: kbdRow
+                        anchors.centerIn: parent
+                        width: Math.min(318, implicitWidth)
+                        spacing: 9
+
+                        Image {
+                            Layout.preferredWidth: 19
+                            Layout.preferredHeight: 19
+                            Layout.alignment: Qt.AlignVCenter
+                            sourceSize: Qt.size(76, 76)
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                            source: root.osdSvg("keyboard", Kirigami.Theme.textColor)
+                        }
+                        Rectangle {
+                            visible: root.kbdOsdCode !== ""
+                            Layout.preferredWidth: Math.max(30, kbdCodeTxt.implicitWidth + 14)
+                            Layout.preferredHeight: 24
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 8
+                            color: Qt.alpha(Kirigami.Theme.textColor, 0.13)
+                            border.width: 1
+                            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.20)
+                            Text {
+                                id: kbdCodeTxt
+                                anchors.centerIn: parent
+                                text: root.kbdOsdCode
+                                color: Kirigami.Theme.textColor
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                                renderType: root.txtRender
+                            }
+                        }
+                        Text {
+                            visible: root.kbdOsdName !== "" && root.kbdOsdName.toUpperCase() !== root.kbdOsdCode
+                            Layout.maximumWidth: 210
+                            Layout.alignment: Qt.AlignVCenter
+                            text: root.kbdOsdName
+                            color: Kirigami.Theme.textColor
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                            renderType: root.txtRender
+                        }
                     }
                 }
             }
