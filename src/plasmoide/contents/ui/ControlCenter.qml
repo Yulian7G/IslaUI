@@ -22,13 +22,16 @@ Item {
     readonly property real pad: 12
     readonly property real gap: 10
     readonly property real cell: (baseW - 2 * pad - 3 * gap) / 4
-    readonly property real headerH: 30
+    readonly property real headerH: 38
     readonly property int gridRowsVisible: Screen.height >= 1000 ? 8 : (Screen.height >= 890 ? 7 : (Screen.height >= 820 ? 6 : 5))     // cabe a escala 1:1 también en 1366×768
     // si hay una fila de más, se muestra quitándole alto a las notificaciones (al editar se desplaza)
     // sin luz de teclado, la fila que quedaría vacía al final la aprovechan las notificaciones
-    readonly property real extraH: editing ? 0 : gridRows > gridRowsVisible ? cell + gap
-                                 : (kbdLeido && kbdMax <= 0 ? (gridRows - gridRowsVisible) * (cell + gap) : 0)
+    // las notificaciones van a un lado, así que su hueco queda para más filas de controles
+    readonly property real extraH: editing ? 0 : Math.max(0, Math.min(notifFull, gridTotalH - (gridRowsVisible * cell + (gridRowsVisible - 1) * gap)))
     readonly property real gridViewH: gridRowsVisible * cell + (gridRowsVisible - 1) * gap + extraH
+    property real notifY: 0             // cuánto bajan respecto a los controles
+    property real notifX: -376          // la columna de notificaciones, en el lado izquierdo de la pantalla
+    property real notifW: baseW - 2 * pad     // su ancho: lo decide la pantalla completa según el sitio
     // en pantallas bajas la caja de notificaciones es más corta
     readonly property real notifFull: 12 + 20 + 6 + (Screen.height < 850 ? 72 : 120) + 12
     readonly property real notifH: Math.max(44, notifFull - extraH)
@@ -113,7 +116,7 @@ Item {
         }
     }
     // se vuelve a la página principal cuando termina la animación de salida
-    Timer { id: resetT; interval: 260; onTriggered: { cc.editing = false; cc.page = "main" } }
+    Timer { id: resetT; interval: 360; onTriggered: { cc.editing = false; cc.page = "main" } }
 
     // ---------- Utilidades ----------
     P5Support.DataSource {
@@ -247,9 +250,9 @@ Item {
         "stage":       { w: 1, h: 1, g: "stage",       label: "IslaStage" },
         "isladrop":    { w: 1, h: 1, g: "isladrop",    label: "IslaDrop" },
         "profile":     { w: 2, h: 1, g: "bolt",        label: "Perfil de energía" },
-        "brightness":  { w: 4, h: 1, g: "sun",         label: "Pantalla" },
-        "volume":      { w: 4, h: 1, g: "speakerHigh", label: "Sonido" },
-        "kbdlight":    { w: 4, h: 1, g: "keyboard",    label: "Brillo del teclado" },
+        "brightness":  { w: 2, h: 1, g: "sun",         label: "Pantalla" },
+        "volume":      { w: 2, h: 1, g: "speakerHigh", label: "Sonido" },
+        "kbdlight":    { w: 2, h: 1, g: "keyboard",    label: "Brillo del teclado" },
         "settings":    { w: 1, h: 1, g: "sliders",     label: "Ajustes" },
         "screenshot":  { w: 1, h: 1, g: "camera",      label: "Captura" },
         "lock":        { w: 1, h: 1, g: "lock",        label: "Bloquear" },
@@ -259,14 +262,20 @@ Item {
         "theme":       { w: 1, h: 1, g: "contrast",    label: "Tema oscuro" },
         "files":       { w: 1, h: 1, g: "folder",      label: "Archivos" },
         "terminal":    { w: 1, h: 1, g: "terminal",    label: "Terminal" },
-        "calculator":  { w: 1, h: 1, g: "calculator",  label: "Calculadora" }
+        "calculator":  { w: 1, h: 1, g: "calculator",  label: "Calculadora" },
+        "audio":       { w: 1, h: 1, g: "headphones",  label: "Salida" },
+        "night":       { w: 1, h: 1, g: "sunset",      label: "Luz nocturna" },
+        "record":      { w: 1, h: 1, g: "record",      label: "Grabar" }
     })
-    readonly property var defaultTiles: ["wifi", "media", "bluetooth", "battery", "settings", "screenshot",
-                                          "lock", "power", "dnd", "stage", "isladrop", "brightness", "volume", "kbdlight"]
+    readonly property var defaultTiles: ["media", "wifi", "bluetooth", "battery", "brightness", "dnd", "volume",
+                                          "screenshot", "lock", "power", "stage", "isladrop", "audio", "night", "record", "kbdlight"]
 
     ListModel { id: tiles }
     property var slots: ({})        // id -> {c, r, w, h}
     property int gridRows: 1
+    property real gridTotalH: cell
+    readonly property real nombreH: 21
+    function redondo(id) { return cambiaForma(id) && !esPildora(id) }
     property var availIds: []       // controles que no están en la cuadrícula
 
     function setTiles(list) {
@@ -285,6 +294,18 @@ Item {
     // sin luz de teclado su control no ocupa sitio (se conserva en tu lista por si la hay en otro arranque)
     function hay(id) { return id !== "kbdlight" || kbdMax > 0 }
     onKbdMaxChanged: relayout()
+    // Forma elegida en el modo edición: "p" píldora, "c" círculo (sin elegir: la de siempre)
+    property var formas: ({})
+    function cambiaForma(id) { return ["media", "brightness", "volume", "kbdlight"].indexOf(id) < 0 }
+    function esPildora(id) { return formas[id] ? formas[id] === "p" : catalog[id].w === 2 }
+    function ancho(id) { return cambiaForma(id) ? (esPildora(id) ? 2 : 1) : catalog[id].w }
+    function alternarForma(id) {
+        var f = Object.assign({}, formas)
+        f[id] = esPildora(id) ? "c" : "p"
+        formas = f
+        relayout()
+        run("kwriteconfig6 --file dynamicislandrc --group ControlCenter --key formas " + shq(Object.keys(f).map(function (k) { return k + ":" + f[k] }).join(",")))
+    }
     // Coloca cada control en el primer hueco libre (de izquierda a derecha, de arriba a abajo)
     function relayout() {
         var occ = []
@@ -299,7 +320,7 @@ Item {
         for (var i = 0; i < tiles.count; i++) {
             var id = tiles.get(i).tid
             if (!hay(id)) continue
-            var sp = catalog[id]
+            var sp = { w: ancho(id), h: catalog[id].h }
             var placed = false
             for (var r = 0; !placed && r < 60; r++) {
                 for (var c = 0; !placed && c <= 4 - sp.w; c++) {
@@ -315,6 +336,28 @@ Item {
                 }
             }
         }
+        // Cada mitad se apila por su cuenta: el hueco del nombre de un círculo solo baja lo que tiene
+        // debajo, no las píldoras y barras de al lado. Los vecinos de una misma mitad siguen alineados,
+        // y si algo cruza el centro la fila entera va junta.
+        var suelo = [0, 0, 0, 0], total = cell
+        for (var fila = 0; fila < maxR; fila++) {
+            var aqui = Object.keys(sl).filter(function (t) { return sl[t].r === fila })
+            var cruza = aqui.some(function (t) { return sl[t].c < 2 && sl[t].c + sl[t].w > 2 })
+            var mitades = cruza ? [[0, 4]] : [[0, 2], [2, 4]]
+            mitades.forEach(function (m) {
+                var suyos = aqui.filter(function (t) { return sl[t].c >= m[0] && sl[t].c < m[1] })
+                var y = 0
+                for (var j = m[0]; j < m[1]; j++) y = Math.max(y, suelo[j])
+                suyos.forEach(function (t) {
+                    var o = sl[t]
+                    o.y = y
+                    o.alto = o.h * cell + (o.h - 1) * gap + (redondo(t) ? nombreH : 0)
+                    for (var k = o.c; k < o.c + o.w; k++) suelo[k] = y + o.alto + gap
+                    total = Math.max(total, y + o.alto)
+                })
+            })
+        }
+        gridTotalH = total
         slots = sl
         gridRows = Math.max(1, maxR)
         var av = []
@@ -333,8 +376,9 @@ Item {
             if (other === id) continue
             var s = slots[other]
             if (!s) continue
-            var x = s.c * (cell + gap), y = s.r * (cell + gap)
-            var w = s.w * cell + (s.w - 1) * gap, h = s.h * cell + (s.h - 1) * gap
+            var x = s.c * (cell + gap), y = s.y
+            var w = s.w * cell + (s.w - 1) * gap
+            var h = s.alto
             if (px >= x && px <= x + w && py >= y && py <= y + h) {
                 tiles.move(from, i, 1)
                 relayout()
@@ -370,7 +414,21 @@ Item {
         setTiles(ids)
         run("kwriteconfig6 --file dynamicislandrc --group ControlCenter --key tiles " + shq(ids.join(",")) + " && kwriteconfig6 --file dynamicislandrc --group ControlCenter --key dropPuesto 1")
     }
-    function resetTiles() { setTiles(defaultTiles); saveTiles() }
+    // una sola vez: el acomodo nuevo, con los controles que ya tenías (Ajustes pasa a la cabecera)
+    function acomodar() {
+        var ids = tileIds()
+        var arriba = ["media", "wifi", "bluetooth", "battery", "brightness", "dnd", "volume"]
+        var nuevo = arriba.filter(function (t) { return ids.indexOf(t) >= 0 })
+        nuevo = nuevo.concat(ids.filter(function (t) { return arriba.indexOf(t) < 0 && t !== "settings" && t !== "kbdlight" }))
+        if (ids.indexOf("kbdlight") >= 0) nuevo.push("kbdlight")
+        setTiles(nuevo)
+        run("kwriteconfig6 --file dynamicislandrc --group ControlCenter --key tiles " + shq(nuevo.join(",")) + " && kwriteconfig6 --file dynamicislandrc --group ControlCenter --key acomodo2 1")
+    }
+    function resetTiles() {
+        formas = ({})
+        run("kwriteconfig6 --file dynamicislandrc --group ControlCenter --key formas --delete")
+        setTiles(defaultTiles); saveTiles()
+    }
 
     // Persistencia
     function saveTiles() { persistTimer.restart() }
@@ -385,6 +443,9 @@ Item {
         onNewData: (source, data) => {
             var lines = (data["stdout"] || "").split("\n")
             var out = (lines[0] || "").trim()
+            var f = {}
+            ;(lines[5] || "").trim().split(",").forEach(function (par) { var p = par.split(":"); if (p.length === 2) f[p[0]] = p[1] })
+            cc.formas = f
             if (out !== "") cc.setTiles(out.split(","))
             // quien ya tenía su cuadrícula guardada recibe la luz del teclado una sola vez
             if ((lines[1] || "").trim() !== "1") {
@@ -394,6 +455,18 @@ Item {
             // una sola vez: el icono de IslaStage, debajo de «No molestar» y antes de los deslizadores
             if ((lines[2] || "").trim() !== "1") cc.placeStage()
             if ((lines[3] || "").trim() !== "1") cc.placeDrop()
+            if ((lines[4] || "").trim() !== "1") {
+                // el orden que tenía se guarda para el centro de control clásico
+                if (out !== "") cc.run("kwriteconfig6 --file dynamicislandrc --group ControlCenter --key tilesClasico " + cc.shq(out))
+                cc.acomodar()
+            }
+            // una sola vez: Salida de sonido, Luz nocturna y Grabar pantalla
+            if ((lines[6] || "").trim() !== "1") {
+                var ids = cc.tileIds(), pos = ids.indexOf("kbdlight")
+                ;["audio", "night", "record"].forEach(function (id) { if (ids.indexOf(id) < 0) ids.splice(pos < 0 ? ids.length : pos++, 0, id) })
+                cc.setTiles(ids)
+                cc.run("kwriteconfig6 --file dynamicislandrc --group ControlCenter --key tiles " + cc.shq(ids.join(",")) + " && kwriteconfig6 --file dynamicislandrc --group ControlCenter --key extra17 1")
+            }
             settle.start()
             disconnectSource(source)
         }
@@ -401,7 +474,7 @@ Item {
     Component.onCompleted: {
         if (isOpen) { shut = 0; clock = 1100 }
         setTiles(defaultTiles)
-        cfgRead.connectSource("echo \"$(kreadconfig6 --file dynamicislandrc --group ControlCenter --key tiles)\"; kreadconfig6 --file dynamicislandrc --group ControlCenter --key kbdAdded; kreadconfig6 --file dynamicislandrc --group ControlCenter --key filasPuesto; kreadconfig6 --file dynamicislandrc --group ControlCenter --key dropPuesto")
+        cfgRead.connectSource("echo \"$(kreadconfig6 --file dynamicislandrc --group ControlCenter --key tiles)\"; kreadconfig6 --file dynamicislandrc --group ControlCenter --key kbdAdded; kreadconfig6 --file dynamicislandrc --group ControlCenter --key filasPuesto; kreadconfig6 --file dynamicislandrc --group ControlCenter --key dropPuesto; kreadconfig6 --file dynamicislandrc --group ControlCenter --key acomodo2; kreadconfig6 --file dynamicislandrc --group ControlCenter --key formas; kreadconfig6 --file dynamicislandrc --group ControlCenter --key extra17")
     }
 
     // ---------- Acciones de los controles ----------
@@ -423,10 +496,17 @@ Item {
         run("sh " + shq(scriptDir + "/perfil.sh") + " set " + next)
     }
     function circleGlyph(t) {
+        if (t === "wifi" && netPrimary === "ethernet") return "ethernet"
         return catalog[t] ? catalog[t].g : "sliders"
     }
     function circleActive(t) {
+        if (t === "wifi") return netPrimary === "ethernet" ? ethConn : wifiOn
+        if (t === "bluetooth") return btOn
+        if (t === "dnd") return dnd
+        if (t === "profile") return profile === "performance"
+        if (t === "battery") return charging
         if (t === "airplane") return (!wifiHw || !wifiOn) && !btOn && (!ethHw || !ethConn)
+        if (t === "night") return luzNoche
         if (t === "caffeine") return caff
         if (t === "theme") return darkTheme
         if (t === "stage") return !!(host && host.prefs && host.prefs.stage === true)
@@ -434,9 +514,13 @@ Item {
     }
     function circleAction(t) {
         switch (t) {
+        case "wifi":       if (netPrimary === "ethernet") setEth(ethDev, !ethConn); else setWifi(!wifiOn); break
+        case "bluetooth":  setBt(!btOn); break
+        case "dnd":        if (host) host.setDnd(!host.dnd); break
+        case "profile":    cycleProfile(); break
         case "stage":      if (host) host.toggleStage(); break
         case "isladrop":   closeCC(); if (host) host.openDrop(); break
-        case "settings":   run("systemsettings"); closeCC(); break
+        case "settings":   if (host) host.openSettings("islaui"); closeCC(); break
         case "screenshot":
             run("python3 " + shq(scriptDir + "/capturas.py") + " pantalla" + (host && host.shotsWanted ? "" : " aviso"))
             closeCC(); break
@@ -445,6 +529,10 @@ Item {
         case "files":      run("dolphin"); closeCC(); break
         case "terminal":   run("konsole"); closeCC(); break
         case "calculator": run("kcalc"); closeCC(); break
+        case "audio":      page = "audio"; break
+        case "night":      luzNoche = !luzNoche; luz("cambiar"); break
+        // con la grabación en marcha, Spectacle la termina al llamarlo otra vez
+        case "record":     closeCC(); run((grabando ? "" : "sleep 0.7; ") + "setsid -f spectacle -R s >/dev/null 2>&1"); grabando = false; break
         case "airplane":
             if ((!wifiHw || !wifiOn) && !btOn) {
                 if (wifiHw) setWifi(true)
@@ -465,6 +553,7 @@ Item {
         }
     }
     function compFor(t) {
+        if (cambiaForma(t) && !esPildora(t)) return cRound
         switch (t) {
         case "wifi": return cWifi
         case "bluetooth": return cBt
@@ -475,8 +564,65 @@ Item {
         case "brightness": return cBri
         case "volume": return cVol
         case "kbdlight": return cKbd
-        default: return cCircle
+        default: return cLarge
         }
+    }
+
+    // ---------- Luz nocturna ----------
+    property bool luzNoche: false
+    function luz(que) { sh("sh " + shq(scriptDir + "/luz.sh") + " " + que, function (out) { luzNoche = out.trim() === "1" }) }
+
+    // ---------- Grabación de pantalla: el botón se pone rojo mientras dura ----------
+    property bool grabando: false
+    P5Support.DataSource {
+        engine: "executable"
+        interval: 1500
+        connectedSources: (cc.host && cc.host.ccOpen && cc.page === "main") ? ["sh " + cc.shq(cc.scriptDir + "/grabando.sh")] : []
+        onNewData: (source, data) => cc.grabando = (data["stdout"] || "").trim() === "1"
+    }
+
+    // ---------- Salida de sonido y volumen por app ----------
+    property var salidas: []
+    property var apps: []
+    property bool appsMoviendo: false     // mientras arrastras, la lista no se rehace
+    function audioScript(args) { return "python3 " + shq(scriptDir + "/audio.py") + " " + args }
+    function parseAudio(out) {
+        if (appsMoviendo) return
+        try { var o = JSON.parse(out); salidas = o.salidas; apps = o.apps } catch (e) { }
+    }
+    function audioHacer(args) { sh(audioScript(args), function (out) { parseAudio(out) }) }
+    P5Support.DataSource {
+        engine: "executable"
+        interval: 3000
+        connectedSources: (cc.host && cc.host.ccOpen && cc.page === "audio") ? [cc.audioScript("list")] : []
+        onNewData: (source, data) => cc.parseAudio(data["stdout"] || "")
+    }
+
+    // ---------- Compartir internet ----------
+    property bool puntoForm: false
+    property bool puntoOn: false
+    property string puntoNombre: ""
+    property string puntoClave: ""
+    function puntoLeer() {
+        sh(wifiScript("punto"), function (out) {
+            var p = out.trim().split("|")
+            if (p[0] !== "H") return
+            puntoOn = p[1] === "1"; puntoNombre = p[2] || ""; puntoClave = p.slice(3).join("|")
+        })
+    }
+    function puntoEncender(nombre, clave) {
+        if (wifiBusy) return
+        if (clave !== "" && clave.length < 8) { wifiMsg = "La contraseña necesita 8 caracteres o más."; return }
+        wifiBusy = true
+        wifiMsg = "Activando…"
+        sh(wifiScript("punto-on " + shq(nombre) + " " + shq(clave)), function (out, err, code) {
+            wifiBusy = false
+            wifiMsg = code === 0 ? "" : "Este equipo no pudo crear la red."
+            puntoLeer(); refreshWifi()
+        })
+    }
+    function puntoApagar() {
+        sh(wifiScript("punto-off"), function () { wifiMsg = "Se dejó de compartir"; puntoLeer(); refreshWifi() })
     }
 
     // =====================================================
@@ -489,7 +635,55 @@ Item {
     property string wifiSel: ""     // red segura a la que se pide la contraseña
     property string wifiPw: ""
 
+    property bool wifiDetalles: false     // la tarjeta de la red en uso, desplegada
+    property var wifiInfo: ({})
+    property string wifiClave: ""         // solo mientras pides verla
+    property string wifiMas: ""           // red guardada con sus acciones a la vista
+    property bool wifiOculta: false       // formulario de red oculta
     function wifiScript(args) { return "bash " + shq(scriptDir + "/wifi.sh") + " " + args }
+    function wifiLeerInfo() {
+        sh(wifiScript("info"), function (out) {
+            var o = {}
+            out.split("\n").forEach(function (l) { var p = l.split("|"); if (p[0] === "I") o[p[1]] = p.slice(2).join("|") })
+            wifiInfo = o
+        })
+    }
+    function wifiVerDetalles() {
+        wifiDetalles = !wifiDetalles
+        wifiClave = ""; wifiMsg = ""; wifiOculta = false
+        if (wifiDetalles) wifiLeerInfo()
+    }
+    function wifiClaveVer() {
+        if (wifiClave !== "") { wifiClave = ""; return }
+        sh(wifiScript("password " + shq(wifiInfo.conexion || "")), function (out, err, code) {
+            if (code === 0) wifiClave = out.trim(); else wifiMsg = "No hay una contraseña que mostrar."
+        })
+    }
+    function wifiClaveCopiar() {
+        sh(wifiScript("copy " + shq(wifiInfo.conexion || "")), function (out, err, code) {
+            wifiMsg = code === 0 ? "Contraseña copiada" : "No hay una contraseña que copiar."
+        })
+    }
+    function wifiAuto(si) {
+        sh(wifiScript("autoconnect " + shq(wifiInfo.conexion || "") + (si ? " yes" : " no")), function (out, err, code) {
+            if (code !== 0) wifiMsg = "No se pudo cambiar."
+            wifiLeerInfo()
+        })
+    }
+    function wifiConectarOculta(nombre, clave) {
+        if (nombre === "" || wifiBusy) return
+        wifiBusy = true
+        wifiMsg = "Conectando a " + nombre + "…"
+        sh(wifiScript("hidden " + shq(nombre) + (clave !== "" ? " " + shq(clave) : "")), function (out, err, code) {
+            wifiBusy = false
+            wifiMsg = code === 0 ? "Conectado a " + nombre : "No se pudo conectar. Revisa el nombre y la contraseña."
+            if (code === 0) { wifiOculta = false; refreshWifi() }
+        })
+    }
+    function ajustes(pagina, modulo) {
+        closeCC()
+        run("if [ -x \"$HOME/.local/bin/cristal-settings\" ]; then \"$HOME/.local/bin/cristal-settings\" " + pagina + "; else systemsettings " + modulo + "; fi")
+    }
     function parseEthLines(out) {
         var eths = []
         out.split("\n").forEach(function (l) {
@@ -621,16 +815,34 @@ Item {
     property string btMsg: ""
     property string btBusyMac: ""
     property bool btScanning: false
+    property var btBat: ({})
+    property bool btVisible: false
+    property string btMas: ""            // aparato con sus acciones a la vista
+    function btOlvidar(dv) {
+        btMas = ""
+        sh(btScript("remove " + shq(dv.mac)), function (out, err, code) { btMsg = code === 0 ? "Dispositivo olvidado" : "No se pudo olvidar."; refreshBt() })
+    }
+    function btEnviar(dv) {
+        var orden = btScript("send " + shq(dv.mac))
+        sh(orden, function (out, err, code) { if (code !== 0) btMsg = "Falta BlueDevil para enviar archivos."; else closeCC() })
+    }
+    function btVer(si) {
+        btVisible = si
+        sh(btScript("visible " + (si ? "on" : "off")), function () { refreshBt() })
+    }
 
     function btScript(args) { return "bash " + shq(scriptDir + "/bt.sh") + " " + args }
     function parseBt(out) {
-        var d = []
+        var d = [], bat = {}
         out.split("\n").forEach(function (l) {
+            if (l.indexOf("B|") === 0) { var b = l.split("|"); bat[b[1]] = parseInt(b[2]) }
+            if (l.indexOf("V|") === 0) btVisible = l.charAt(2) === "1"
             if (l.indexOf("D|") !== 0) return
             var p = l.substring(2).split("|")
             if (p.length >= 4) d.push({ mac: p[0], connected: p[1] === "1", paired: p[2] === "1" || p[2] === "1", known: p[2] === "1", name: p.slice(3).join("|") })
         })
         d.sort(function (a, b) { return (b.connected - a.connected) || (b.known - a.known) || a.name.localeCompare(b.name) })
+        btBat = bat
         btDevs = d
     }
     function refreshBt() { sh(btScript("list"), function (out) { parseBt(out) }) }
@@ -658,6 +870,9 @@ Item {
     }
 
     onPageChanged: {
+        wifiDetalles = false; wifiClave = ""; wifiMas = ""; wifiOculta = false; puntoForm = false; btMas = ""
+        if (page === "wifi") puntoLeer()
+        if (page === "audio") { appsMoviendo = false; audioHacer("list") }
         if (page === "wifi") { wifiMsg = ""; wifiSel = ""; rescanWifi() }
         if (page === "bt") { btMsg = ""; refreshBt() }
         if (host) host.bigPlayer = (page === "player")
@@ -673,11 +888,12 @@ Item {
         property string name: ""
         property color tint: "white"
         property real level: 1
+        property real nivel: level       // lo que se dibuja (la animación puede ir llenándolo)
 
         sourceSize: Qt.size(96, 96)
         fillMode: Image.PreserveAspectFit
         smooth: true
-        source: g.build(g.name, g.tint, g.level)
+        source: g.build(g.name, g.tint, g.nivel)
 
         function hex(c) {
             function h(v) { var s = Math.round(v * 255).toString(16); return s.length < 2 ? "0" + s : s }
@@ -724,6 +940,15 @@ Item {
                 break
             case "grid":
                 b = "<g " + S + "><rect x='3.8' y='3.8' width='6.6' height='6.6' rx='2'/><rect x='13.6' y='3.8' width='6.6' height='6.6' rx='2'/><rect x='3.8' y='13.6' width='6.6' height='6.6' rx='2'/><rect x='13.6' y='13.6' width='6.6' height='6.6' rx='2'/></g>"
+                break
+            case "headphones":
+                b = "<path " + S + " d='M4 14v-2a8 8 0 0 1 16 0v2'/><rect " + F + " x='3' y='14' width='4.6' height='6.5' rx='2'/><rect " + F + " x='16.4' y='14' width='4.6' height='6.5' rx='2'/>"
+                break
+            case "sunset":
+                b = "<path " + F + " d='M7 16a5 5 0 0 1 10 0z'/><path " + S + " d='M12 4v3.5M4.6 9.2l1.9 1.9M19.4 9.2l-1.9 1.9M2.8 16h1.4M19.8 16h1.4M5 20h14'/>"
+                break
+            case "record":
+                b = "<circle cx='12' cy='12' r='8.6' " + S + "/><circle cx='12' cy='12' r='4.6' fill='" + c + "'/>"
                 break
             case "moon":
                 b = "<path " + F + " d='M20.5 14.2A8.6 8.6 0 1 1 9.8 3.5a7 7 0 0 0 10.7 10.7z'/>"
@@ -827,6 +1052,20 @@ Item {
             case "wifiSig":
                 b = barWifi(c, lvl >= 0.67 ? 3 : (lvl >= 0.34 ? 2 : 1), true)
                 break
+            case "forma":
+                b = "<path " + S + " d='M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4'/>"
+                break
+            case "gear":
+                var dientes = ""
+                for (var g = 0; g < 8; g++) {
+                    var an = g * Math.PI / 4
+                    dientes += "M" + (12 + 6.4 * Math.cos(an)).toFixed(2) + " " + (12 + 6.4 * Math.sin(an)).toFixed(2) + "L" + (12 + 8.8 * Math.cos(an)).toFixed(2) + " " + (12 + 8.8 * Math.sin(an)).toFixed(2)
+                }
+                b = "<circle " + S + " cx='12' cy='12' r='6.2'/><circle " + S + " cx='12' cy='12' r='2.4'/><path " + S + " d='" + dientes + "'/>"
+                break
+            case "bell":
+                b = "<path " + S + " d='M6 16.5h12c-1.2-1.4-1.6-2.8-1.6-6a4.4 4.4 0 0 0-8.8 0c0 3.2-.4 4.6-1.6 6zM10.2 19.2a2 2 0 0 0 3.6 0'/>"
+                break
             case "close":
                 b = "<path " + S + " d='M6.5 6.5l11 11M17.5 6.5l-11 11'/>"
                 break
@@ -836,6 +1075,97 @@ Item {
     }
 
     // Cristal Tahoe: degradado suave + borde fino; "tinted" = relleno de color de acento
+    // Icono con vida propia: cada uno hace su gesto al abrir el centro de control y al tocarlo
+    component Animado: Glyph {
+        id: an
+        property bool pulsado: false
+        property real p: 1             // 0 → 1 a lo largo del gesto
+        property bool entrando: false
+        property int espera: 0
+        readonly property real campana: Math.sin(p * Math.PI)                  // sube y vuelve
+        readonly property real vaiven: Math.sin(p * Math.PI * 3) * (1 - p)     // se balancea y se calma
+        readonly property real falta: entrando ? 1 - p : 0                     // solo al aparecer
+        readonly property real u: width / 24
+
+        // Wi-Fi: las ondas se van encendiendo
+        nivel: (name !== "wifi" && name !== "ethernet") || level <= 0 || falta === 0 ? level
+             : (p < 0.3 ? 0.01 : (p < 0.62 ? Math.min(level, 0.5) : level))
+
+        function mover(al, retardo) {
+            gesto.stop()
+            if (!cc.iconosVivos) { entrando = false; p = 1; return }
+            entrando = al; espera = retardo; p = 0
+            gesto.start()
+        }
+        function aparecer() {
+            if (!cc.isOpen) return
+            var q = an.mapToItem(cc, 0, 0)            // en cascada: de arriba abajo
+            mover(true, Math.round(Math.max(0, Math.min(420, 60 + q.y * 0.5 + q.x * 0.12))))
+        }
+        SequentialAnimation {
+            id: gesto
+            PauseAnimation { duration: an.espera }
+            NumberAnimation { target: an; property: "p"; from: 0; to: 1; duration: 760; easing.type: Easing.OutCubic }
+        }
+        Connections {
+            target: cc
+            function onIsOpenChanged() { an.aparecer() }
+        }
+        onVisibleChanged: if (visible) aparecer()
+        Component.onCompleted: aparecer()
+        onPulsadoChanged: if (pulsado) mover(false, 0)
+        onNameChanged: if (cc.isOpen && cc.settled) mover(false, 0)
+
+        // tamaño, giro y desplazamiento de cada gesto
+        readonly property real talla: 1 - 0.45 * falta
+        readonly property var g: {
+            var s = campana, v = vaiven, f = falta, x = 1, y = 1, a = 0, dx = 0, dy = 0
+            var vuelta = entrando ? 150 : 360          // al tocarlo da la vuelta entera
+            var giro = -vuelta * (1 - p)
+            switch (name) {
+            case "bluetooth": x = y = 1 + 0.2 * s; a = 16 * v; break
+            case "moon": a = 34 * v - 40 * f; break
+            case "sun": a = giro; x = y = 1 + 0.12 * s; break
+            case "speakerHigh": case "speakerLow": case "speakerMuted": x = 1 + 0.24 * s; y = 1 + 0.1 * s; dx = -1.5 * v; break
+            case "headphones": x = 1 - 0.18 * v; y = 1 + 0.14 * v; break
+            case "camera": x = y = 1 - 0.26 * s; break
+            case "lock": dy = -5 * s; y = 1 - 0.14 * v; break
+            case "power": a = giro * 1.2; break
+            case "plane": dx = -10 * f + 3 * s; dy = 8 * f - 3 * s; break
+            case "coffee": a = 18 * v; dy = -1.5 * s; break
+            case "contrast": a = -(entrando ? 180 : 360) * (1 - p); break
+            case "bolt": y = 1 + 0.24 * s; x = 1 - 0.08 * s; a = 10 * v; break
+            case "sliders": dx = 4 * v; break
+            case "gear": case "refresh": a = giro; break
+            case "record": x = y = 1 + 0.3 * v; break
+            case "sunset": dy = 7 * f - 2.5 * s; break
+            case "isladrop": dy = -10 * f + 2 * v; y = 1 - 0.2 * v; x = 1 + 0.12 * v; break
+            case "stage": dx = -8 * f - 2.5 * s; break
+            case "terminal": dx = -6 * f + 3 * v; break
+            case "folder": y = 1 + 0.16 * s; a = -12 * v; break
+            case "calculator": x = y = 1 + 0.18 * s; dy = -2 * v; break
+            case "keyboard": case "keyboardLight": y = 1 + 0.25 * v; dy = -2 * s; break
+            case "pencil": a = 24 * v; dx = 2.5 * v; break
+            case "grid": a = 90 * (p - 1); x = y = 1 - 0.14 * s; break
+            case "check": x = y = 1 + 0.32 * s; break
+            case "close": a = -90 * (1 - p); break
+            case "bell": a = 30 * v; break
+            case "trash": a = -18 * v; break
+            case "prev": dx = -5 * s; break
+            case "next": dx = 5 * s; break
+            case "chevL": dx = -4 * s; break
+            case "chevR": dx = 4 * s; break
+            default: x = y = 1 + 0.18 * s
+            }
+            return { x: x, y: y, a: a, dx: dx * u, dy: dy * u }
+        }
+        transform: [
+            Scale { origin.x: an.width / 2; origin.y: an.height / 2; xScale: an.talla * an.g.x; yScale: an.talla * an.g.y },
+            Rotation { origin.x: an.width / 2; origin.y: an.height / 2; angle: an.g.a },
+            Translate { x: an.g.dx; y: an.g.dy }
+        ]
+    }
+
     component Glass: Rectangle {
         id: gl
         property bool isGlass: true
@@ -877,6 +1207,7 @@ Item {
         property bool split: false
         property real level: 1
         property bool battery: false     // en vez del símbolo, la batería de la barra
+        property bool rojo: false
         signal clicked()
         signal toggled()
         signal opened()
@@ -900,6 +1231,7 @@ Item {
             opacity: (pma.containsMouse && p.clickable) ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 160 } }
         }
+        Latido { visible: p.rojo; radius: p.radius }
 
         RowLayout {
             anchors.fill: parent
@@ -913,7 +1245,7 @@ Item {
                 radius: width / 2
                 // la batería va sin círculo, igual que en la barra
                 color: p.battery ? "transparent"
-                     : p.active ? (p.fillWhenActive ? Qt.rgba(1, 1, 1, 0.28) : "white")
+                     : p.active ? (p.fillWhenActive ? Qt.rgba(1, 1, 1, 0.28) : Kirigami.Theme.highlightColor)
                                 : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.20)
                 Behavior on color { ColorAnimation { duration: 220 } }
                 scale: cma2.pressed ? 0.9 : 1
@@ -922,18 +1254,20 @@ Item {
                     visible: p.battery
                     anchors.centerIn: parent
                     scale: parent.width * 0.9 / width
-                    pct: Math.max(0, cc.batt)
+                    pct: Math.max(0, cc.batt) * (pico.entrando ? pico.p : 1)
                     charging: cc.charging
                     tint: Kirigami.Theme.textColor
                 }
-                Glyph {
+                Animado {
+                    id: pico
+                    pulsado: pma.pressed || cma2.pressed
                     visible: !p.battery
                     anchors.centerIn: parent
                     width: parent.width * 0.6
                     height: width
                     name: p.glyph
                     level: p.level
-                    tint: p.active ? (p.fillWhenActive ? "white" : Kirigami.Theme.highlightColor) : Kirigami.Theme.textColor
+                    tint: p.active ? "white" : Kirigami.Theme.textColor
                 }
                 MouseArea { id: cma2; anchors.fill: parent; enabled: p.split; onClicked: p.toggled() }
             }
@@ -968,12 +1302,25 @@ Item {
     }
 
     // Botón circular
+    // el latido rojo de lo que está grabando
+    component Latido: Rectangle {
+        anchors.fill: parent
+        color: "#ff3b30"
+        SequentialAnimation on opacity {
+            running: visible; loops: Animation.Infinite
+            NumberAnimation { from: 1; to: 0.62; duration: 700; easing.type: Easing.InOutSine }
+            NumberAnimation { from: 0.62; to: 1; duration: 700; easing.type: Easing.InOutSine }
+        }
+    }
     component CircleBtn: Glass {
         id: cb
         property string glyph: ""
         property bool active: false
         property string label: ""           // su nombre, al dejar el ratón encima
+        property real trazo: 0.44           // tamaño del símbolo respecto al botón
+        property bool rojo: false
         signal clicked()
+        signal held()
         radius: width / 2
         Timer {
             interval: 450
@@ -995,18 +1342,21 @@ Item {
             opacity: cma.containsMouse ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 160 } }
         }
-        Glyph {
+        Latido { visible: cb.rojo; radius: cb.radius }
+        Animado {
+            pulsado: cma.pressed
             anchors.centerIn: parent
-            width: parent.width * 0.44
+            width: parent.width * cb.trazo
             height: width
             name: cb.glyph
-            tint: cb.active ? "white" : Kirigami.Theme.textColor
+            tint: cb.active || cb.rojo ? "white" : Kirigami.Theme.textColor
         }
         MouseArea {
             id: cma
             anchors.fill: parent; hoverEnabled: true
             onContainsMouseChanged: if (!containsMouse && cc.tipDe === cb) cc.tipDe = null
             onClicked: { cc.tipDe = null; cb.clicked() }
+            onPressAndHold: { cc.tipDe = null; cb.held() }
         }
     }
 
@@ -1055,6 +1405,91 @@ Item {
     }
 
 
+    // Barra gruesa: toda la píldora se arrastra (o se gira la rueda) y se llena por dentro
+    component BarSlider: Glass {
+        id: bs
+        property real value: 0
+        property real dragValue: 0
+        property string glyph: "sun"
+        property string nombre: ""
+        property string lectura: Math.round(shown * 100) + "%"
+        property bool usable: true
+        readonly property bool pressed: bma.pressed && bma.movido
+        readonly property real shown: pressed ? dragValue : value
+        signal moved(real v)
+        signal released(real v)
+        signal iconClicked()
+        signal held()
+        radius: height / 2
+        opacity: usable ? 1 : 0.45
+        scale: bma.pressed ? 1.02 : 1
+        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+        // el relleno: redondo por la izquierda y recto donde acaba
+        Item {
+            id: hueco
+            anchors.fill: parent
+            anchors.margins: 7
+            Item {
+                width: hueco.width * Math.max(0, Math.min(1, bs.shown))       // en 0, vacía
+                height: hueco.height
+                clip: true
+                Behavior on width { enabled: !bma.pressed; NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                Rectangle {
+                    width: hueco.width; height: hueco.height; radius: height / 2
+                    color: Qt.alpha(cc.fg, 0.24)
+                }
+            }
+        }
+        Animado {
+            pulsado: bma.pressed
+            x: 7 + (hueco.height * 0.9 - width) / 2 + 2
+            anchors.verticalCenter: parent.verticalCenter
+            width: 24; height: 24
+            name: bs.glyph
+            tint: cc.fg
+        }
+        Text {
+            renderType: cc.txtRender
+            anchors.right: parent.right
+            anchors.rightMargin: 20
+            anchors.verticalCenter: parent.verticalCenter
+            text: bs.lectura
+            visible: bs.shown > 0.004 || bs.lectura === "Silencio" || bs.lectura === "Apagada"      // en 0, vacía
+            color: cc.fg
+            opacity: 0.8
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+        MouseArea {
+            id: bma
+            anchors.fill: parent
+            enabled: bs.usable
+            preventStealing: true
+            property bool movido: false
+            property real x0: 0
+            function poner(x) {
+                bs.dragValue = Math.max(0, Math.min(1, (x - 7) / (width - 14)))
+                bs.moved(bs.dragValue)
+            }
+            onPressed: (m) => { x0 = m.x; movido = false; if (m.x > 7 + hueco.height) { movido = true; poner(m.x) } }
+            onPositionChanged: (m) => { if (movido || Math.abs(m.x - x0) > 6) { movido = true; poner(m.x) } }
+            property bool mantenido: false
+            onPressAndHold: if (!movido) { mantenido = true; bs.held() }
+            onReleased: (m) => {
+                if (mantenido) { mantenido = false; return }
+                if (movido) bs.released(bs.dragValue)
+                else if (m.x <= 7 + hueco.height) bs.iconClicked()
+                movido = false
+            }
+            onCanceled: movido = false
+            onWheel: (w) => {
+                var v = Math.max(0, Math.min(1, bs.value + (w.angleDelta.y > 0 ? 0.05 : -0.05)))
+                bs.moved(v); bs.released(v)
+            }
+        }
+    }
+
     // Interruptor
     // Interruptor de cristal líquido, verde al encender
     component Toggle: Rectangle {
@@ -1097,7 +1532,7 @@ Item {
         property bool busy: false
         signal clicked()
         implicitHeight: 30
-        implicitWidth: Math.max(30, sbRow.implicitWidth + 22)
+        implicitWidth: text === "" && glyph !== "" ? implicitHeight : Math.max(30, sbRow.implicitWidth + 22)
         Behavior on implicitWidth { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         radius: height / 2
         property bool isGlass: true
@@ -1113,9 +1548,10 @@ Item {
             id: sbRow
             anchors.centerIn: parent
             spacing: 6
-            Glyph {
+            Animado {
+                pulsado: sbm.pressed
                 visible: sb.glyph !== ""
-                width: 14; height: 14
+                width: sb.text === "" ? 20 : 14; height: width
                 anchors.verticalCenter: parent.verticalCenter
                 name: sb.glyph
                 tint: sb.accent ? "white" : Kirigami.Theme.textColor
@@ -1192,7 +1628,10 @@ Item {
         property string sub: ""
         property bool lock: false
         property bool hi: false
+        property bool more: false
+        property bool open: false
         signal clicked()
+        signal moreClicked()
         radius: 20
         scale: lrm.pressed ? 0.98 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
@@ -1242,7 +1681,51 @@ Item {
                 tint: Kirigami.Theme.textColor
                 opacity: 0.6
             }
+            Item {
+                visible: lr.more
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                Glyph {
+                    anchors.centerIn: parent; width: 13; height: 13
+                    name: "chevR"; tint: Kirigami.Theme.textColor; opacity: 0.65
+                    rotation: lr.open ? 90 : 0
+                    Behavior on rotation { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                }
+                MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: lr.moreClicked() }
+            }
         }
+    }
+
+    component Campo: Rectangle {
+        property alias texto: campoIn.text
+        property alias entrada: campoIn
+        property string pista: ""
+        property bool secreto: false
+        signal listo()
+        height: 38; radius: 19
+        color: Qt.rgba(cc.fg.r, cc.fg.g, cc.fg.b, 0.12)
+        border.width: campoIn.activeFocus ? 2 : 1
+        border.color: campoIn.activeFocus ? Kirigami.Theme.highlightColor : Qt.rgba(cc.fg.r, cc.fg.g, cc.fg.b, 0.25)
+        TextInput {
+            id: campoIn
+            anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 16
+            verticalAlignment: TextInput.AlignVCenter
+            echoMode: parent.secreto ? TextInput.Password : TextInput.Normal
+            color: cc.fg; font.pixelSize: 14; clip: true
+            onAccepted: parent.listo()
+        }
+        Text {
+            renderType: cc.txtRender
+            anchors.fill: parent; anchors.leftMargin: 16; verticalAlignment: Text.AlignVCenter
+            visible: campoIn.text === ""; text: parent.pista; color: cc.fg; opacity: 0.45; font.pixelSize: 14
+        }
+    }
+    component Dato: RowLayout {
+        property string nombre: ""
+        property string valor: ""
+        visible: valor !== ""
+        Text { renderType: cc.txtRender; text: parent.nombre; color: cc.fg; opacity: 0.65; font.pixelSize: 12 }
+        Item { Layout.fillWidth: true }
+        Text { renderType: cc.txtRender; text: parent.valor; color: cc.fg; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideLeft; Layout.maximumWidth: 200 }
     }
 
 
@@ -1319,13 +1802,61 @@ Item {
         }
     }
     Component {
-        id: cCircle
-        CircleBtn {
+        id: cRound
+        Item {
+            id: rd
+            property string tid: ""
+            readonly property bool bateria: tid === "battery" && cc.batt >= 0
+            anchors.fill: parent
+            CircleBtn {
+                id: rb
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: cc.cell; height: cc.cell
+                glyph: rd.bateria || rd.tid === "" ? "" : cc.circleGlyph(rd.tid)
+                active: rd.tid !== "" && cc.circleActive(rd.tid)
+                rojo: rd.tid === "record" && cc.grabando
+                onClicked: cc.circleAction(rd.tid)
+                // Wi-Fi y Bluetooth en círculo: mantener pulsado abre su lista
+                onHeld: { if (rd.tid === "wifi") cc.page = "wifi"; else if (rd.tid === "bluetooth") cc.page = "bt" }
+                BatteryGlyph {
+                    visible: rd.bateria
+                    anchors.centerIn: parent
+                    scale: 40 / width
+                    pct: Math.max(0, cc.batt)
+                    charging: cc.charging
+                    tint: rb.active ? "white" : Kirigami.Theme.textColor
+                }
+            }
+            Text {
+                renderType: cc.txtRender
+                anchors.top: rb.bottom
+                anchors.topMargin: 5
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width + cc.gap - 2
+                horizontalAlignment: Text.AlignHCenter
+                text: rd.tid === "record" && cc.grabando ? "Detener"
+                    : rd.tid === "battery" && cc.batt >= 0 ? cc.batt + "%"
+                    : rd.tid === "profile" ? cc.profileLabel
+                    : cc.catalog[rd.tid] ? cc.catalog[rd.tid].label : ""
+                color: cc.fg
+                opacity: 0.9
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 8
+                elide: Text.ElideRight
+            }
+        }
+    }
+    Component {
+        id: cLarge
+        Pill {
             property string tid: ""
             anchors.fill: parent
-            glyph: cc.circleGlyph(tid)
-            active: cc.circleActive(tid)
-            label: cc.catalog[tid] ? cc.catalog[tid].label : ""
+            glyph: tid === "" ? "" : cc.circleGlyph(tid)
+            rojo: tid === "record" && cc.grabando
+            label: rojo ? "Detener" : cc.catalog[tid] ? cc.catalog[tid].label : ""
+            active: tid !== "" && cc.circleActive(tid)
             onClicked: cc.circleAction(tid)
         }
     }
@@ -1346,8 +1877,8 @@ Item {
                     spacing: 0
 
                     Item {
-                        Layout.preferredWidth: 46
-                        Layout.preferredHeight: 46
+                        Layout.preferredWidth: 58
+                        Layout.preferredHeight: 58
                         Image {
                             id: cImg
                             anchors.fill: parent
@@ -1387,7 +1918,7 @@ Item {
                         }
                     }
 
-                    Item { Layout.preferredHeight: 8 }
+                    Item { Layout.preferredHeight: 6 }
 
                     Text {
                         renderType: cc.txtRender
@@ -1415,21 +1946,24 @@ Item {
                         spacing: 22
                         opacity: cc.hasMedia ? 1 : 0.4
 
-                        Glyph {
+                        Animado {
+                            pulsado: pbm.pressed
                             Layout.preferredWidth: 24; Layout.preferredHeight: 24
                             name: "prev"; tint: cc.fg
                             scale: pbm.pressed ? 0.8 : 1
                             Behavior on scale { NumberAnimation { duration: 120 } }
                             MouseArea { id: pbm; anchors.fill: parent; onClicked: cc.run("playerctl previous") }
                         }
-                        Glyph {
+                        Animado {
+                            pulsado: ppm.pressed
                             Layout.preferredWidth: 30; Layout.preferredHeight: 30
                             name: cc.playing ? "pause" : "play"; tint: cc.fg
                             scale: ppm.pressed ? 0.8 : 1
                             Behavior on scale { NumberAnimation { duration: 120 } }
                             MouseArea { id: ppm; anchors.fill: parent; onClicked: cc.run("playerctl play-pause") }
                         }
-                        Glyph {
+                        Animado {
+                            pulsado: nbm.pressed
                             Layout.preferredWidth: 24; Layout.preferredHeight: 24
                             name: "next"; tint: cc.fg
                             scale: nbm.pressed ? 0.8 : 1
@@ -1444,175 +1978,56 @@ Item {
     Component {
         id: cBri
         // ---------- Pantalla ----------
-        Glass {
-            Layout.fillWidth: true
-            Layout.preferredHeight: cc.cell
-            opacity: cc.brightness >= 0 ? 1 : 0.45
-            radius: height / 2
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 22
-                anchors.rightMargin: 20
-                anchors.topMargin: 11
-                anchors.bottomMargin: 8
-                spacing: 0
-                Text {
-                    renderType: cc.txtRender
-                    text: "Pantalla"
-                    color: cc.fg
-                    font.pixelSize: 14
-                    font.weight: Font.Bold
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 10
-                    Glyph { Layout.preferredWidth: 14; Layout.preferredHeight: 14; name: "sun"; tint: cc.fg; opacity: 0.85 }
-                    TahoeSlider {
-                        id: briSlider
-                        enabled: cc.brightness >= 0
-                        Layout.fillWidth: true
-                        value: Math.max(0, cc.brightness) / 100
-                        onPressedChanged: cc.briDrag = pressed
-                        onMoved: (v) => { cc.pendingBri = v; if (!briTimer.running) briTimer.start() }
-                        onReleased: (v) => {
-                            cc.brightness = Math.round(v * 100)
-                            cc.run("brightnessctl -q set " + Math.max(1, Math.round(v * 100)) + "%")
-                        }
-                    }
-                    Glyph { Layout.preferredWidth: 21; Layout.preferredHeight: 21; name: "sun"; tint: cc.fg }
-                }
+        BarSlider {
+            anchors.fill: parent
+            glyph: "sun"
+            nombre: "Pantalla"
+            usable: cc.brightness >= 0
+            value: Math.max(0, cc.brightness) / 100
+            onPressedChanged: cc.briDrag = pressed
+            onMoved: (v) => { cc.pendingBri = v; if (!briTimer.running) briTimer.start() }
+            onReleased: (v) => {
+                cc.brightness = Math.round(v * 100)
+                cc.run("brightnessctl -q set " + Math.max(1, Math.round(v * 100)) + "%")
             }
         }
-
-
     }
     Component {
         id: cKbd
         // ---------- Luz del teclado ----------
-        Glass {
+        BarSlider {
             anchors.fill: parent
-            opacity: cc.kbdMax > 0 ? 1 : 0.45
-            radius: height / 2
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 22
-                anchors.rightMargin: 20
-                anchors.topMargin: 11
-                anchors.bottomMargin: 8
-                spacing: 0
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        renderType: cc.txtRender
-                        Layout.fillWidth: true
-                        text: "Brillo del teclado"
-                        color: cc.fg
-                        font.pixelSize: 14
-                        font.weight: Font.Bold
-                    }
-                    Text {
-                        renderType: cc.txtRender
-                        text: cc.kbdMax <= 0 ? "No disponible" : (cc.kbdLevel === 0 ? "Apagada" : "Nivel " + cc.kbdLevel + " de " + cc.kbdMax)
-                        color: cc.fg
-                        opacity: 0.65
-                        font.pixelSize: 11
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 10
-                    Glyph {
-                        Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "keyboard"; tint: cc.fg; opacity: 0.85
-                        MouseArea { anchors.fill: parent; anchors.margins: -5; onClicked: cc.setKbd(cc.kbdLevel - 1) }
-                    }
-                    TahoeSlider {
-                        enabled: cc.kbdMax > 0
-                        Layout.fillWidth: true
-                        value: cc.kbdMax > 0 ? cc.kbdLevel / cc.kbdMax : 0
-                        onPressedChanged: cc.kbdDrag = pressed
-                        // el teclado solo tiene unos pocos niveles: se ajusta al más cercano
-                        onMoved: (v) => { var n = Math.round(v * cc.kbdMax); if (n !== cc.kbdLevel) cc.setKbd(n) }
-                        onReleased: (v) => cc.setKbd(Math.round(v * cc.kbdMax))
-                    }
-                    Glyph {
-                        Layout.preferredWidth: 22; Layout.preferredHeight: 22; name: "keyboardLight"; tint: cc.fg
-                        MouseArea { anchors.fill: parent; anchors.margins: -3; onClicked: cc.setKbd(cc.kbdLevel + 1) }
-                    }
-                }
-            }
+            glyph: "keyboardLight"
+            usable: cc.kbdMax > 0
+            value: cc.kbdMax > 0 ? cc.kbdLevel / cc.kbdMax : 0
+            lectura: cc.kbdMax <= 0 ? "" : (cc.kbdLevel === 0 ? "Apagada" : cc.kbdLevel + "/" + cc.kbdMax)
+            onPressedChanged: cc.kbdDrag = pressed
+            // el teclado solo tiene unos pocos niveles: se ajusta al más cercano
+            onMoved: (v) => { var n = Math.round(v * cc.kbdMax); if (n !== cc.kbdLevel) cc.setKbd(n) }
+            onReleased: (v) => cc.setKbd(Math.round(v * cc.kbdMax))
+            onIconClicked: cc.setKbd(cc.kbdLevel >= cc.kbdMax ? 0 : cc.kbdLevel + 1)
         }
     }
     Component {
         id: cVol
-        // ---------- Sonido ----------
-        Glass {
+        // ---------- Sonido (el icono silencia) ----------
+        BarSlider {
             anchors.fill: parent
-            radius: height / 2
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 22
-                anchors.rightMargin: 14
-                anchors.topMargin: 11
-                anchors.bottomMargin: 8
-                spacing: 0
-                Text {
-                    renderType: cc.txtRender
-                    text: "Sonido"
-                    color: cc.fg
-                    font.pixelSize: 14
-                    font.weight: Font.Bold
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    spacing: 10
-                    Glyph { Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: cc.muted ? "speakerMuted" : "speakerLow"; tint: cc.fg; opacity: 0.85 }
-                    TahoeSlider {
-                        id: volSlider
-                        Layout.fillWidth: true
-                        value: cc.volume
-                        onPressedChanged: cc.volDrag = pressed
-                        onMoved: (v) => { cc.pendingVol = v; if (!volTimer.running) volTimer.start() }
-                        onReleased: (v) => {
-                            cc.volume = v
-                            cc.run("wpctl set-volume @DEFAULT_AUDIO_SINK@ " + v.toFixed(2))
-                        }
-                    }
-                    Glyph { Layout.preferredWidth: 22; Layout.preferredHeight: 22; name: "speakerHigh"; tint: cc.fg }
-                    Rectangle {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
-                        radius: 15
-                        color: cc.muted ? Qt.rgba(1, 1, 1, 0.9) : Qt.rgba(cc.fg.r, cc.fg.g, cc.fg.b, 0.18)
-                        Behavior on color { ColorAnimation { duration: 200 } }
-                        scale: mma.pressed ? 0.9 : 1
-                        Behavior on scale { NumberAnimation { duration: 120 } }
-                        Glyph {
-                            anchors.centerIn: parent
-                            width: 17
-                            height: 17
-                            name: "speakerMuted"
-                            tint: cc.muted ? Kirigami.Theme.highlightColor : cc.fg
-                        }
-                        MouseArea {
-                            id: mma
-                            anchors.fill: parent
-                            onClicked: {
-                                cc.muted = !cc.muted
-                                cc.run("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")
-                            }
-                        }
-                    }
-                }
+            glyph: cc.muted ? "speakerMuted" : "speakerHigh"
+            value: cc.volume
+            lectura: cc.muted ? "Silencio" : Math.round(shown * 100) + "%"
+            onPressedChanged: cc.volDrag = pressed
+            onMoved: (v) => { cc.pendingVol = v; if (!volTimer.running) volTimer.start() }
+            onReleased: (v) => {
+                cc.volume = v
+                cc.run("wpctl set-volume @DEFAULT_AUDIO_SINK@ " + v.toFixed(2))
+            }
+            onHeld: cc.page = "audio"
+            onIconClicked: {
+                cc.muted = !cc.muted
+                cc.run("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")
             }
         }
-
-
     }
 
 
@@ -1621,13 +2036,14 @@ Item {
     // =====================================================
     // Como en Tahoe: los controles salen del icono de la barra, en cascada hacia abajo
     property real originX: baseW - 60      // posición del icono, en coordenadas de esta ventana
-    readonly property bool isOpen: !!(cc.host && cc.host.ccOpen)
+    readonly property bool isOpen: !!(cc.host && cc.host.ccOpen && cc.host.ccListo !== false)
     // Reloj de la cascada: empieza de cero en cada apertura (así se repite igual todas las veces)
     property real clock: 0       // ms desde que se abrió
     property real shut: 1        // 0 = abierto, 1 = recogido
     NumberAnimation { id: openAnim; target: cc; property: "clock"; from: -40; to: 1100; duration: 1140 }
-    NumberAnimation { id: closeAnim; target: cc; property: "shut"; to: 1; duration: 190 }
+    NumberAnimation { id: closeAnim; target: cc; property: "shut"; to: 1; duration: 240; easing.type: Easing.InOutSine }
     onIsOpenChanged: {
+        if (isOpen) luz("estado")
         if (isOpen) { closeAnim.stop(); shut = 0; openAnim.restart() }
         else { openAnim.stop(); closeAnim.restart() }
     }
@@ -1638,6 +2054,9 @@ Item {
     }
     // Cada página (principal, Wi-Fi, Bluetooth, bandeja) tiene su propio reloj: al cambiar de página una
     // se recoge hacia el icono y la otra sale de él, igual que al abrir y cerrar el centro de control
+    // Configuración → Centro de control
+    readonly property bool conMovimiento: !(cc.host && cc.host.prefs && cc.host.prefs.ccAnimaciones === false)
+    readonly property bool iconosVivos: !(cc.host && cc.host.prefs && cc.host.prefs.ccIconos === false)
     component Cascade: Item {
         id: cs
         property bool on: false
@@ -1646,27 +2065,31 @@ Item {
         readonly property bool alive: shut < 0.999
         visible: false
         NumberAnimation { id: csIn; target: cs; property: "clock"; to: 1100 }
-        NumberAnimation { id: csOut; target: cs; property: "shut"; to: 1; duration: 190 }
+        NumberAnimation { id: csOut; target: cs; property: "shut"; to: 1; duration: 240; easing.type: Easing.InOutSine }
         function sync() {
-            if (on) {
+            if (on && !cc.conMovimiento) { csIn.stop(); csOut.stop(); shut = 0; clock = 1100 }
+            else if (on) {
                 // si se cambia de página se espera un poco a que la anterior se recoja
                 var from = cc.veil > 0.9 ? -130 : -40
                 csOut.stop(); shut = 0
                 csIn.stop(); csIn.from = from; csIn.duration = 1100 - from; csIn.start()
-            } else { csIn.stop(); csOut.restart() }
+            } else { csIn.stop(); if (cc.conMovimiento) csOut.restart(); else { csOut.stop(); shut = 1 } }
         }
         onOnChanged: sync()
         Component.onCompleted: if (on) sync()
         function reveal(delay) {
-            var x = Math.max(0, Math.min(1, (clock - delay) / 440)) - 1
-            var out = 1 + 1.9 * x * x * x + 0.9 * x * x      // con un pequeño rebote al final
-            return out * (1 - shut * shut * shut)
+            if (!cc.conMovimiento) return 1
+            var x = 1 - Math.max(0, Math.min(1, (clock - delay) / 600))
+            var out = 1 - x * x * x * x * x  // llega enseguida y termina de posarse despacio, sin rebote
+            return out * (1 - shut)          // al cerrar se recogen a la vista, no solo se apagan
         }
     }
     Cascade { id: mainC; on: cc.isOpen && cc.page === "main" }
+    Cascade { id: avisosC; on: cc.isOpen }          // las notificaciones se quedan al cambiar de página
     Cascade { id: wifiC; on: cc.isOpen && cc.page === "wifi" }
     Cascade { id: btC; on: cc.isOpen && cc.page === "bt" }
     Cascade { id: trayC; on: cc.isOpen && cc.page === "tray" }
+    Cascade { id: audioC; on: cc.isOpen && cc.page === "audio" }
     // la pieza crece desde el icono; (px, py) es dónde está dentro de la ventana
     component Emerge: Scale {
         property real v: 1
@@ -1678,14 +2101,14 @@ Item {
         yScale: xScale
     }
     function reveal(delay) { return mainC.reveal(delay) }
-    function grow(v) { return 0.45 + 0.55 * v }      // 0 = recogido junto al icono, 1 = en su sitio
+    function grow(v) { return 0.94 + 0.06 * v }      // las páginas de detalle apenas crecen
     function fade(v) { return Math.max(0, Math.min(1, v * 1.5)) }
 
     Item {
         id: content
         anchors.fill: parent
 
-        opacity: 1 - cc.shut * cc.shut
+        opacity: 1 - cc.shut * cc.shut * cc.shut
 
         // ================= PÁGINA PRINCIPAL =================
         Item {
@@ -1702,13 +2125,13 @@ Item {
                 width: cc.baseW - 2 * cc.pad
                 height: cc.headerH
                 readonly property real app: cc.reveal(30)
-                transform: Scale { origin.x: cc.originX - header.x; origin.y: -header.y; xScale: cc.grow(header.app); yScale: xScale }
+                transform: Translate { y: -(1 - header.app) * 14 }
                 opacity: cc.fade(app)
                 Rectangle {
                     id: editChip
                     property bool isGlass: true
                     visible: cc.editing
-                    anchors.left: parent.left
+                    anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     height: 30; radius: 15
                     width: editTxt.implicitWidth + 28
@@ -1720,62 +2143,40 @@ Item {
                         renderType: cc.txtRender
                         id: editTxt
                         anchors.centerIn: parent
-                        text: "Editar controles"
+                        text: "Toca ↔ para cambiar la forma"
                         color: cc.fg
                         font.pixelSize: 13
                         font.weight: Font.Bold
                     }
                 }
-                // día y fecha, en su cápsula de cristal (con desenfoque)
-                Rectangle {
-                    id: dateChip
-                    property bool isGlass: true
-                    visible: !cc.editing
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: 30; radius: 15
-                    width: dateTxt.implicitWidth + 24
-                    color: cc.glass(0.82, 0.14)
-                    border.width: 1
-                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.22)
-                    LiquidRim { radius: 15 }
-                    property var now: new Date()
-                    Timer {
-                        interval: 20000; repeat: true; triggeredOnStart: true
-                        running: cc.isOpen
-                        onTriggered: dateChip.now = new Date()
-                    }
-                    Text {
-                        renderType: cc.txtRender
-                        id: dateTxt
-                        anchors.centerIn: parent
-                        text: {
-                            var t = Qt.locale("es_MX").toString(dateChip.now, "dddd d MMM").replace(/\./g, "")
-                            return t.charAt(0).toUpperCase() + t.slice(1)
-                        }
-                        color: cc.fg
-                        font.pixelSize: 12
-                        font.weight: Font.DemiBold
-                    }
-                }
                 SmallBtn {
                     id: trayBtn
-                    anchors.right: editBtn.left
-                    anchors.rightMargin: 6
+                    anchors.right: gearBtn.left
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !cc.editing
+                    implicitHeight: 38
                     glyph: "grid"
-                    text: "Bandeja"
                     onClicked: { cc.trayOpen = -1; cc.page = "tray" }
                 }
                 SmallBtn {
                     id: editBtn
-                    anchors.right: parent.right
+                    anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
+                    implicitHeight: 38
                     glyph: cc.editing ? "check" : "pencil"
-                    text: cc.editing ? "Listo" : "Editar"
+                    text: cc.editing ? "Listo" : ""
                     accent: cc.editing
                     onClicked: cc.editing = !cc.editing
+                }
+                SmallBtn {
+                    id: gearBtn
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitHeight: 38
+                    visible: !cc.editing
+                    glyph: "gear"
+                    onClicked: { if (cc.host) cc.host.openSettings("islaui"); cc.closeCC() }
                 }
             }
 
@@ -1787,11 +2188,11 @@ Item {
                 y: cc.pad + cc.headerH + cc.gap - edge
                 width: cc.baseW - 2 * cc.pad + 2 * edge
                 // si hay que desplazarse, abajo no lleva margen (asomaría el botón de la fila siguiente)
-                readonly property bool scrolls: cc.gridRows * (cc.cell + cc.gap) - cc.gap > cc.gridViewH + 1
+                readonly property bool scrolls: cc.gridTotalH > cc.gridViewH + 1
                 height: cc.gridViewH + (scrolls ? 1 : 2) * edge
-                clip: cc.gridRows * (cc.cell + cc.gap) - cc.gap + edge > height + 1    // también mientras cambia de alto
+                clip: cc.gridTotalH + edge > height + 1    // también mientras cambia de alto
                 contentWidth: width
-                contentHeight: Math.max(height, cc.gridRows * (cc.cell + cc.gap) - cc.gap + (scrolls ? 2 * edge : 0))
+                contentHeight: Math.max(height, cc.gridTotalH + (scrolls ? 2 * edge : 0))
                 Behavior on height { NumberAnimation { duration: 310; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] } }
                 interactive: !cc.dragging && contentHeight > height
                 boundsBehavior: Flickable.StopAtBounds
@@ -1812,19 +2213,26 @@ Item {
                             readonly property var sl: cc.slots[tid]
                             visible: sl !== undefined
                             readonly property real sx: sl ? sl.c * (cc.cell + cc.gap) : 0
-                            readonly property real sy: sl ? sl.r * (cc.cell + cc.gap) : 0
+                            readonly property real sy: sl ? sl.y : 0
                             property bool dragging: false
                             property real dragX: 0
                             property real dragY: 0
                             property real wob: 0
                             // primero las filas de arriba y las más cercanas al icono
-                            readonly property real app: cc.reveal(40 + (sl ? sl.r * 58 + Math.max(0, 3 - sl.c) * 22 : 0))
-                            transform: Scale { origin.x: cc.originX - cc.pad - tile.x; origin.y: -gridFlick.y - gridFlick.edge - tile.y + gridFlick.contentY; xScale: cc.grow(tile.app); yScale: xScale }
+                            readonly property real app: cc.reveal(20 + (sl ? sl.r * 36 + sl.c * 14 : 0))
+                            // cada control se posa en su sitio: baja un poco y termina de crecer
+                            transform: [
+                                Scale {
+                                    origin.x: tile.width / 2; origin.y: tile.height / 2
+                                    xScale: 0.92 + 0.08 * tile.app; yScale: xScale
+                                },
+                                Translate { y: -(1 - tile.app) * 16 }
+                            ]
 
                             x: dragging ? dragX : sx
                             y: dragging ? dragY : sy
                             width: sl ? sl.w * cc.cell + (sl.w - 1) * cc.gap : cc.cell
-                            height: sl ? sl.h * cc.cell + (sl.h - 1) * cc.gap : cc.cell
+                            height: sl ? sl.alto : cc.cell
                             z: dragging ? 100 : 0
                             scale: dragging ? 1.06 : 1
                             opacity: sl ? (dragging ? 0.92 : 1) : 0
@@ -1877,6 +2285,20 @@ Item {
                                 }
                                 onReleased: { tile.dragging = false; cc.dragging = false }
                                 onCanceled: { tile.dragging = false; cc.dragging = false }
+                            }
+
+                            // Modo edición: pasar de círculo a píldora y al revés
+                            Rectangle {
+                                visible: cc.editing && cc.cambiaForma(tile.tid)
+                                z: 10
+                                x: parent.width - (tile.sl && tile.sl.w === 1 ? 23 : 21)
+                                y: tile.sl && tile.sl.w === 1 ? cc.cell - 21 : parent.height - 19
+                                width: 24; height: 24; radius: 12
+                                color: Kirigami.Theme.highlightColor
+                                border.width: 2
+                                border.color: Qt.rgba(1, 1, 1, 0.9)
+                                Glyph { anchors.centerIn: parent; width: 14; height: 14; name: "forma"; tint: "white" }
+                                MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: cc.alternarForma(tile.tid) }
                             }
 
                             // Modo edición: quitar el control
@@ -1947,38 +2369,106 @@ Item {
                     }
                 }
             }
+        }
 
-                // ---------- Notificaciones recientes ----------
-                Glass {
-                    id: notifCard
-                    readonly property real app: cc.reveal(400)
-                    transform: Scale { origin.x: cc.originX - notifCard.x; origin.y: -notifCard.y; xScale: cc.grow(notifCard.app); yScale: xScale }
-                    opacity: (cc.editing ? 0 : 1) * cc.fade(app)
-                    visible: opacity > 0.01
-                    Behavior on opacity { NumberAnimation { duration: 200 } }
-                    x: cc.pad
-                    y: cc.pad + cc.headerH + cc.gap + cc.gridViewH + cc.gap
-                    width: cc.baseW - 2 * cc.pad
-                    height: cc.notifH
-                    radius: 28
-                    Behavior on y { enabled: cc.settled; NumberAnimation { duration: 310; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] } }
-                    Behavior on height { enabled: cc.settled; NumberAnimation { duration: 310; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] } }
+        // ---------- Notificaciones, a la izquierda ----------
+        // sin tarjeta que las envuelva: el título arriba y cada aviso con su propio fondo
+        Item {
+            id: notifCard
+            opacity: cc.editing ? 0 : 1
+            visible: opacity > 0.01
+            Behavior on opacity { NumberAnimation { duration: 200 } }
+            x: cc.notifX
+            y: cc.pad + cc.notifY
+            width: cc.notifW
+            // tan alta como haga falta para sus avisos, hasta llenar la columna
+            height: Math.min(cc.fixedHeight - 2 * cc.pad - cc.notifY, Math.max(220, list.contentHeight + cc.headerH + reloj.height + 20))
+            Behavior on height { enabled: cc.settled; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: cc.extraH > 0 ? 8 : 12
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 16
-                        spacing: cc.extraH > 0 ? 3 : 6
+                        spacing: 10
+
+                        Item {
+                            id: reloj
+                            property var now: new Date()
+                            readonly property real app: avisosC.reveal(20)
+                            opacity: cc.fade(app)
+                            transform: Translate { y: -(1 - reloj.app) * 14 }
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 70
+                            Timer {
+                                interval: 5000; repeat: true; triggeredOnStart: true
+                                running: cc.isOpen
+                                onTriggered: reloj.now = new Date()
+                            }
+                            Text {
+                                id: hora
+                                renderType: Text.QtRendering
+                                x: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                // la misma hora que la barra; el AM/PM va aparte, más chico
+                                text: cc.host && cc.host.clockText ? cc.host.clockText.replace(/ [AP]M$/, "") : Qt.formatTime(reloj.now, "h:mm")
+                                color: cc.fg
+                                font.pixelSize: 60
+                                font.weight: Font.Light
+                            }
+                            Text {
+                                id: ampm
+                                renderType: cc.txtRender
+                                anchors.left: hora.right
+                                anchors.leftMargin: 4
+                                anchors.baseline: hora.baseline
+                                text: cc.host && cc.host.clockText ? (cc.host.clockText.match(/[AP]M$/) || [""])[0] : Qt.formatTime(reloj.now, "AP")
+                                color: cc.fg
+                                opacity: 0.9
+                                font.pixelSize: 20
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                renderType: cc.txtRender
+                                anchors.left: ampm.right
+                                anchors.leftMargin: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.right: campana.left
+                                anchors.rightMargin: 6
+                                wrapMode: Text.WordWrap          // las fechas largas pasan a dos renglones
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                text: {
+                                    var t = Qt.locale("es_MX").toString(reloj.now, "dddd, d 'de' MMMM")
+                                    return t.charAt(0).toUpperCase() + t.slice(1)
+                                }
+                                color: cc.fg
+                                opacity: 0.9
+                                font.pixelSize: 16
+                                font.weight: Font.DemiBold
+                            }
+                            SmallBtn {
+                                id: campana
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                implicitHeight: 44
+                                glyph: "bell"
+                                onClicked: { if (cc.host) cc.host.openSettings("notificaciones"); cc.closeCC() }
+                            }
+                        }
 
                         RowLayout {
+                            id: avisosTitulo
+                            readonly property real app: avisosC.reveal(40)
+                            opacity: cc.fade(app)
+                            transform: Translate { y: -(1 - avisosTitulo.app) * 14 }
                             Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            Layout.preferredHeight: cc.headerH
                             Text {
                                 renderType: cc.txtRender
                                 Layout.fillWidth: true
                                 text: "Notificaciones"
                                 color: cc.fg
-                                font.pixelSize: 14
+                                font.pixelSize: 21
                                 font.weight: Font.Bold
                             }
                             Text {
@@ -1987,7 +2477,7 @@ Item {
                                 text: "Borrar"
                                 color: cc.fg
                                 opacity: 0.8
-                                font.pixelSize: 12
+                                font.pixelSize: 14
                                 MouseArea {
                                     anchors.fill: parent
                                     anchors.margins: -6
@@ -2009,29 +2499,37 @@ Item {
                             ListView {
                                 id: list
                                 anchors.fill: parent
-                                clip: true
-                                spacing: 6
+                                clip: contentHeight > height + 1      // sin recortar a los que van cayendo
+                                spacing: 9
                                 model: hist
                                 boundsBehavior: Flickable.StopAtBounds
 
                                 delegate: Rectangle {
+                                    id: aviso
+                                    readonly property real app: avisosC.reveal(40 + Math.min(index, 7) * 16)
+                                    opacity: cc.fade(app)
+                                    transform: Translate { y: -(1 - aviso.app) * 16 }
                                     width: list.width
-                                    height: Math.max(44, Math.min(58, list.height))
-                                    radius: 18
-                                    color: Qt.rgba(cc.fg.r, cc.fg.g, cc.fg.b, 0.10)
+                                    height: 96
+                                    property bool isGlass: true
+                                    radius: 28
+                                    color: cc.glass(0.82, 0.14)
+                                    border.width: 1
+                                    border.color: Qt.alpha(cc.fg, 0.22)
+                                    LiquidRim { radius: 28 }
 
                                     RowLayout {
                                         anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 12
+                                        anchors.leftMargin: 18
+                                        anchors.rightMargin: 18
                                         anchors.topMargin: 6
                                         anchors.bottomMargin: 6
-                                        spacing: 10
+                                        spacing: 14
                                         // Icono real de la aplicación (resuelto desde su .desktop); si no hay, su inicial
                                         Item {
                                             id: nIconBox
-                                            Layout.preferredWidth: 28
-                                            Layout.preferredHeight: 28
+                                            Layout.preferredWidth: 48
+                                            Layout.preferredHeight: 48
                                             Layout.alignment: Qt.AlignVCenter
                                             readonly property string resolved: cc.host
                                                 ? cc.host.appIconFor(model.desktopEntry || "", model.applicationName || "", model.applicationIconName || "") : ""
@@ -2046,14 +2544,14 @@ Item {
                                             Rectangle {
                                                 anchors.fill: parent
                                                 visible: nIconBox.src === ""
-                                                radius: 8
+                                                radius: 11
                                                 color: Kirigami.Theme.highlightColor
                                                 Text {
                                                     renderType: cc.txtRender
                                                     anchors.centerIn: parent
                                                     text: (model.applicationName || "?").charAt(0).toUpperCase()
                                                     color: Kirigami.Theme.highlightedTextColor
-                                                    font.pixelSize: 15
+                                                    font.pixelSize: 20
                                                     font.weight: Font.Bold
                                                 }
                                             }
@@ -2069,7 +2567,7 @@ Item {
                                                     text: model.applicationName || ""
                                                     color: cc.fg
                                                     opacity: 0.6
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 12
                                                     elide: Text.ElideRight
                                                 }
                                                 Text {
@@ -2077,7 +2575,7 @@ Item {
                                                     text: cc.ago(model.created)
                                                     color: cc.fg
                                                     opacity: 0.6
-                                                    font.pixelSize: 10
+                                                    font.pixelSize: 12
                                                 }
                                             }
                                             Text {
@@ -2085,7 +2583,7 @@ Item {
                                                 Layout.fillWidth: true
                                                 text: model.summary || ""
                                                 color: cc.fg
-                                                font.pixelSize: 12
+                                                font.pixelSize: 15
                                                 font.weight: Font.Bold
                                                 elide: Text.ElideRight
                                                 textFormat: Text.PlainText
@@ -2096,14 +2594,16 @@ Item {
                                                 text: (model.body || "").replace(/<[^>]*>/g, "").replace(/\n/g, " ")
                                                 color: cc.fg
                                                 opacity: 0.8
-                                                font.pixelSize: 11
+                                                font.pixelSize: 13
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
                                                 elide: Text.ElideRight
                                                 textFormat: Text.PlainText
                                             }
                                         }
                                         Glyph {
-                                            Layout.preferredWidth: 14
-                                            Layout.preferredHeight: 14
+                                            Layout.preferredWidth: 16
+                                            Layout.preferredHeight: 16
                                             Layout.alignment: Qt.AlignVCenter
                                             name: "close"
                                             tint: cc.fg
@@ -2118,20 +2618,28 @@ Item {
                                 }
                             }
 
+                            Rectangle {
+                                visible: list.count === 0
+                                width: parent.width; height: 64; radius: 26
+                                color: cc.glass(0.82, 0.14)
+                                border.width: 1; border.color: Qt.alpha(cc.fg, 0.22)
+                                opacity: cc.fade(avisosTitulo.app)
+                                transform: Translate { y: -(1 - avisosTitulo.app) * 14 }
+                            }
                             Text {
                                 renderType: cc.txtRender
-                                anchors.centerIn: parent
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: 32 - height / 2
                                 visible: list.count === 0
+                                transform: Translate { y: -(1 - avisosTitulo.app) * 14 }
                                 text: "Sin notificaciones"
                                 color: cc.fg
-                                opacity: 0.6
-                                font.pixelSize: 12
+                                opacity: 0.6 * cc.fade(avisosTitulo.app)
+                                font.pixelSize: 15
                             }
                         }
                     }
                 }
-
-        }
 
         // ================= PÁGINA DE RED (WI-FI Y ETHERNET) =================
         Item {
@@ -2184,7 +2692,7 @@ Item {
                         opacity: cc.fade(v)
                         transform: Emerge { v: ecard.v; px: ethCol.x; py: ethCol.y + ecard.y }
                         width: ethCol.width
-                        height: 86
+                        height: 98
                         radius: 24
                         RowLayout {
                             x: 14; y: 10; width: parent.width - 28; height: 36
@@ -2243,7 +2751,7 @@ Item {
                             }
                         }
                         RowLayout {
-                            x: 14; y: 50; width: parent.width - 28
+                            x: 14; y: 58; width: parent.width - 28
                             spacing: 8
                             SmallBtn {
                                 busy: ecard.isBusy
@@ -2346,11 +2854,13 @@ Item {
                 readonly property real v: wifiC.reveal(60)
                 opacity: cc.fade(v)
                 transform: Emerge { v: curCard.v; px: curCard.x; py: curCard.y }
-                visible: cc.wifiHw && cc.wifiOn && cc.activeNet !== null
+                visible: cc.wifiHw && cc.wifiOn && cc.activeNet !== null && !cc.puntoForm
                 x: cc.pad
                 y: ethCol.visible ? (ethCol.y + ethCol.height + 10) : (wHead.y + wHead.height + 14)
                 width: cc.baseW - 2 * cc.pad
-                height: 84
+                height: cc.wifiDetalles ? 102 + detCol.implicitHeight + 12 : 100
+                Behavior on height { NumberAnimation { duration: 290; easing.type: Easing.OutCubic } }
+                clip: true
                 radius: 24
                 RowLayout {
                     x: 14; y: 10; width: parent.width - 28; height: 36
@@ -2377,10 +2887,36 @@ Item {
                     }
                 }
                 Row {
-                    x: 14; y: 48
+                    x: 14; y: 58
                     spacing: 8
                     SmallBtn { glyph: "close"; text: "Desconectar"; onClicked: cc.wifiDisconnect() }
-                    SmallBtn { glyph: "trash"; text: "Olvidar"; onClicked: { if (cc.activeNet) cc.wifiForget(cc.activeNet) } }
+                    SmallBtn { glyph: "sliders"; text: cc.wifiDetalles ? "Ocultar" : "Detalles"; onClicked: cc.wifiVerDetalles() }
+                }
+                ColumnLayout {
+                    id: detCol
+                    x: 14; y: 102
+                    width: parent.width - 28
+                    spacing: 7
+                    visible: cc.wifiDetalles
+                    Dato { Layout.fillWidth: true; nombre: "Señal"; valor: cc.wifiInfo.senal ? cc.wifiInfo.senal + " %" : "" }
+                    Dato { Layout.fillWidth: true; nombre: "Banda"; valor: cc.wifiInfo.banda || "" }
+                    Dato { Layout.fillWidth: true; nombre: "Velocidad del enlace"; valor: cc.wifiInfo.velocidad || "" }
+                    Dato { Layout.fillWidth: true; nombre: "Dirección IP"; valor: cc.wifiInfo.ip || "" }
+                    Dato { Layout.fillWidth: true; nombre: "Puerta de enlace"; valor: cc.wifiInfo.puerta || "" }
+                    Dato { Layout.fillWidth: true; nombre: "DNS"; valor: cc.wifiInfo.dns || "" }
+                    Dato { Layout.fillWidth: true; nombre: "Contraseña"; valor: cc.wifiClave }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { renderType: cc.txtRender; text: "Conectar automáticamente"; color: cc.fg; font.pixelSize: 12 }
+                        Item { Layout.fillWidth: true }
+                        Toggle { on: cc.wifiInfo.auto === "yes"; onToggled: cc.wifiAuto(cc.wifiInfo.auto !== "yes") }
+                    }
+                    Row {
+                        spacing: 8
+                        SmallBtn { glyph: "lock"; text: cc.wifiClave !== "" ? "Ocultar clave" : "Ver clave"; onClicked: cc.wifiClaveVer() }
+                        SmallBtn { text: "Copiar clave"; onClicked: cc.wifiClaveCopiar() }
+                    }
+                    SmallBtn { glyph: "trash"; text: "Olvidar esta red"; onClicked: { if (cc.activeNet) { cc.wifiDetalles = false; cc.wifiForget(cc.activeNet) } } }
                 }
             }
 
@@ -2390,7 +2926,7 @@ Item {
                 readonly property real v: wifiC.reveal(110)
                 opacity: cc.fade(v)
                 transform: Emerge { v: listHead.v; px: listHead.x; py: listHead.y }
-                visible: cc.wifiHw && cc.wifiOn
+                visible: cc.wifiHw && cc.wifiOn && !cc.wifiDetalles && !cc.wifiOculta && !cc.puntoForm
                 x: cc.pad + 4
                 y: (curCard.visible ? curCard.y + curCard.height : (ethCol.visible ? ethCol.y + ethCol.height : wHead.y + wHead.height)) + 14
                 width: cc.baseW - 2 * cc.pad - 8
@@ -2420,11 +2956,11 @@ Item {
 
             ListView {
                 id: wifiList
-                visible: cc.wifiHw && cc.wifiOn
+                visible: cc.wifiHw && cc.wifiOn && !cc.wifiDetalles && !cc.wifiOculta && !cc.puntoForm
                 x: cc.pad
                 y: listHead.y + listHead.height + 6
                 width: cc.baseW - 2 * cc.pad
-                height: Math.max(0, wifiMsgText.y - y - 6)
+                height: Math.max(0, wifiMsgText.y - wifiPie.height - 14 - y)
                 clip: true
                 spacing: 0
                 model: cc.otherNets
@@ -2437,7 +2973,8 @@ Item {
                     width: wifiList.width
                     readonly property var n: modelData
                     readonly property bool sel: cc.wifiSel === n.ssid
-                    height: sel ? 60 + 54 : 60
+                    readonly property bool mas: cc.wifiMas === n.ssid && n.known
+                    height: sel || mas ? 60 + 54 : 60
                     Behavior on height { NumberAnimation { duration: 290; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] } }
                     clip: true
 
@@ -2450,7 +2987,16 @@ Item {
                         title: n.ssid
                         sub: n.known ? "Guardada" : (n.sec !== "" && n.sec !== "--" ? n.sec : "Abierta")
                         lock: n.sec !== "" && n.sec !== "--"
+                        more: n.known
+                        open: nrow.mas
                         onClicked: cc.wifiTap(n)
+                        onMoreClicked: cc.wifiMas = nrow.mas ? "" : n.ssid
+                    }
+                    Row {
+                        visible: nrow.mas
+                        x: 12; y: 62; spacing: 8
+                        SmallBtn { text: "Conectar"; accent: true; onClicked: { cc.wifiMas = ""; cc.wifiConnect(n, "") } }
+                        SmallBtn { glyph: "trash"; text: "Olvidar"; onClicked: { cc.wifiMas = ""; cc.wifiForget(n) } }
                     }
                     // Contraseña
                     Item {
@@ -2505,6 +3051,72 @@ Item {
                             onClicked: if (cc.wifiPw !== "") cc.wifiConnect(n, cc.wifiPw)
                         }
                     }
+                }
+            }
+
+            Flow {
+                id: wifiPie
+                width: cc.baseW - 2 * cc.pad
+                readonly property real v: wifiC.reveal(280)
+                opacity: cc.fade(v)
+                visible: cc.wifiHw && cc.wifiOn && !cc.wifiOculta && !cc.puntoForm
+                x: cc.pad
+                y: Math.min(wifiMsgText.y - height - 8, cc.wifiDetalles ? curCard.y + curCard.height + 10 : wifiList.y + Math.max(48, wifiList.contentHeight) + 8)
+                spacing: 8
+                SmallBtn { text: "Red oculta"; onClicked: { cc.wifiDetalles = false; cc.wifiMas = ""; cc.wifiSel = ""; cc.wifiOculta = true; ocNombre.entrada.forceActiveFocus() } }
+                SmallBtn { text: "Compartir internet"; accent: cc.puntoOn; onClicked: { cc.wifiDetalles = false; cc.wifiMas = ""; cc.wifiSel = ""; cc.puntoLeer(); cc.puntoForm = true } }
+                SmallBtn { glyph: "sliders"; text: "Ajustes de red"; onClicked: cc.ajustes("wifi", "kcm_networkmanagement") }
+            }
+
+            Glass {
+                id: puntoCard
+                visible: cc.wifiHw && cc.wifiOn && cc.puntoForm
+                x: cc.pad
+                y: wHead.y + wHead.height + 14
+                width: cc.baseW - 2 * cc.pad
+                height: puntoCol.implicitHeight + 28
+                radius: 24
+                ColumnLayout {
+                    id: puntoCol
+                    x: 14; y: 14; width: parent.width - 28
+                    spacing: 9
+                    Text { renderType: cc.txtRender; text: cc.puntoOn ? "Compartiendo internet" : "Compartir internet"; color: cc.fg; font.pixelSize: 13; font.weight: Font.DemiBold }
+                    Dato { Layout.fillWidth: true; visible: cc.puntoOn; nombre: "Red"; valor: cc.puntoNombre }
+                    Dato { Layout.fillWidth: true; visible: cc.puntoOn; nombre: "Contraseña"; valor: cc.puntoClave }
+                    Campo { id: ptNombre; Layout.fillWidth: true; visible: !cc.puntoOn; pista: "Nombre de la red (IslaUI)" }
+                    Campo { id: ptClave; Layout.fillWidth: true; visible: !cc.puntoOn; pista: "Contraseña (vacía: se crea una)"; secreto: true }
+                    Text {
+                        renderType: cc.txtRender
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        visible: !cc.puntoOn && !cc.ethConn
+                        text: "Tu Wi-Fi se desconectará mientras compartes: para dar internet conecta un cable de red."
+                        color: cc.fg; opacity: 0.7; font.pixelSize: 11
+                    }
+                    Row {
+                        spacing: 8
+                        SmallBtn { text: cc.puntoOn ? "Dejar de compartir" : "Activar"; accent: true; busy: cc.wifiBusy
+                                   onClicked: if (cc.puntoOn) cc.puntoApagar(); else cc.puntoEncender(ptNombre.texto, ptClave.texto) }
+                        SmallBtn { glyph: "close"; text: "Cerrar"; onClicked: cc.puntoForm = false }
+                    }
+                }
+            }
+
+            Glass {
+                id: ocCard
+                visible: cc.wifiHw && cc.wifiOn && cc.wifiOculta
+                x: cc.pad
+                y: (curCard.visible ? curCard.y + curCard.height : (ethCol.visible ? ethCol.y + ethCol.height : wHead.y + wHead.height)) + 14
+                width: cc.baseW - 2 * cc.pad
+                height: 178
+                radius: 24
+                onVisibleChanged: if (!visible) { ocNombre.texto = ""; ocClave.texto = "" }
+                Text { renderType: cc.txtRender; x: 16; y: 12; text: "Red oculta"; color: cc.fg; font.pixelSize: 13; font.weight: Font.DemiBold }
+                Campo { id: ocNombre; x: 12; y: 36; width: parent.width - 24; pista: "Nombre de la red"; onListo: ocClave.entrada.forceActiveFocus() }
+                Campo { id: ocClave; x: 12; y: 82; width: parent.width - 24; pista: "Contraseña (si tiene)"; secreto: true; onListo: cc.wifiConectarOculta(ocNombre.texto, texto) }
+                Row {
+                    x: 12; y: 134; spacing: 8
+                    SmallBtn { text: "Conectar"; accent: true; onClicked: cc.wifiConectarOculta(ocNombre.texto, ocClave.texto) }
+                    SmallBtn { glyph: "close"; text: "Cancelar"; onClicked: cc.wifiOculta = false }
                 }
             }
 
@@ -2598,7 +3210,7 @@ Item {
                 x: cc.pad
                 y: btListHead.y + btListHead.height + 6
                 width: cc.baseW - 2 * cc.pad
-                height: btMsgText.y - y - 6
+                height: Math.max(0, btMsgText.y - btPie.height - 14 - y)
                 clip: true
                 model: cc.btDevs
                 boundsBehavior: Flickable.StopAtBounds
@@ -2608,16 +3220,29 @@ Item {
                     opacity: cc.fade(v)
                     transform: Emerge { v: brow.v; px: btList.x; py: btList.y + brow.y - btList.contentY }
                     width: btList.width
-                    height: 60
                     readonly property var dv: modelData
+                    readonly property bool mas: cc.btMas === dv.mac && dv.known
+                    height: mas ? 60 + 44 : 60
+                    Behavior on height { NumberAnimation { duration: 290; easing.type: Easing.OutCubic } }
+                    clip: true
                     ListRow {
                         width: parent.width
                         height: 54
                         glyph: "bluetooth"
                         hi: dv.connected
                         title: dv.name
-                        sub: cc.btBusyMac === dv.mac ? "Espera…" : (dv.connected ? "Conectado" : (dv.known ? "Emparejado" : "Disponible"))
+                        sub: cc.btBusyMac === dv.mac ? "Espera…" : (dv.connected ? "Conectado" + (cc.btBat[dv.mac] !== undefined ? " · " + cc.btBat[dv.mac] + " %" : "") : (dv.known ? "Emparejado" : "Disponible"))
+                        more: dv.known
+                        open: brow.mas
                         onClicked: cc.btTap(dv)
+                        onMoreClicked: cc.btMas = brow.mas ? "" : dv.mac
+                    }
+                    Row {
+                        visible: brow.mas
+                        x: 12; y: 62; spacing: 8
+                        SmallBtn { text: dv.connected ? "Desconectar" : "Conectar"; accent: !dv.connected; onClicked: { cc.btMas = ""; cc.btTap(dv) } }
+                        SmallBtn { text: "Enviar archivo"; onClicked: cc.btEnviar(dv) }
+                        SmallBtn { glyph: "trash"; text: "Olvidar"; onClicked: cc.btOlvidar(dv) }
                     }
                 }
                 Text {
@@ -2630,6 +3255,23 @@ Item {
                     Glass { z: -1; anchors.centerIn: parent; width: parent.paintedWidth + 30; height: parent.paintedHeight + 16; radius: height / 2 }
                     font.pixelSize: 13
                 }
+            }
+
+            Column {
+                id: btPie
+                readonly property real v: btC.reveal(260)
+                opacity: cc.fade(v)
+                visible: cc.btOn
+                x: cc.pad
+                y: Math.min(btMsgText.y - height - 8, btList.y + Math.max(60, btList.contentHeight) + 8)
+                width: cc.baseW - 2 * cc.pad
+                spacing: 8
+                Glass {
+                    width: parent.width; height: 46; radius: 20
+                    Text { renderType: cc.txtRender; x: 14; anchors.verticalCenter: parent.verticalCenter; text: "Visible para otros equipos"; color: cc.fg; font.pixelSize: 13; font.weight: Font.DemiBold }
+                    Toggle { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; on: cc.btVisible; onToggled: cc.btVer(!cc.btVisible) }
+                }
+                SmallBtn { glyph: "sliders"; text: "Ajustes de Bluetooth"; onClicked: cc.ajustes("bluetooth", "kcm_bluetooth") }
             }
 
             Text {
@@ -2648,6 +3290,82 @@ Item {
                 color: cc.fg
                 font.pixelSize: 12
                 elide: Text.ElideRight
+            }
+        }
+
+        // ================= PÁGINA DE SONIDO =================
+        Item {
+            id: audioPage
+            width: parent.width
+            height: parent.height
+            visible: audioC.alive
+            enabled: cc.page === "audio"
+
+            PageHeader {
+                id: aHead
+                readonly property real v: audioC.reveal(0)
+                opacity: cc.fade(v)
+                transform: Emerge { v: aHead.v; px: aHead.x; py: aHead.y }
+                x: cc.pad; y: cc.pad
+                width: cc.baseW - 2 * cc.pad
+                title: "Sonido"
+                showToggle: false
+                onBack: cc.page = "main"
+            }
+            Flickable {
+                x: cc.pad
+                y: aHead.y + aHead.height + 14
+                width: cc.baseW - 2 * cc.pad
+                height: Math.max(0, parent.height - y - cc.pad)
+                contentHeight: aCol.height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                opacity: cc.fade(audioC.reveal(80))
+                Column {
+                    id: aCol
+                    width: parent.width
+                    spacing: 8
+                    Text { renderType: cc.txtRender; text: "Salida"; color: cc.fg; font.pixelSize: 13; font.weight: Font.DemiBold; leftPadding: 4 }
+                    Repeater {
+                        model: cc.salidas.length
+                        ListRow {
+                            required property int index
+                            readonly property var s: cc.salidas[index] || ({})
+                            width: aCol.width; height: 50
+                            glyph: "speakerHigh"
+                            hi: s.actual === true
+                            title: s.nombre || ""
+                            sub: s.actual ? "En uso" : ""
+                            onClicked: cc.audioHacer("salida " + s.id)
+                        }
+                    }
+                    Text { renderType: cc.txtRender; text: "Aplicaciones"; color: cc.fg; font.pixelSize: 13; font.weight: Font.DemiBold; leftPadding: 4; topPadding: 6 }
+                    Text {
+                        renderType: cc.txtRender
+                        visible: cc.apps.length === 0
+                        text: "Ninguna está sonando."
+                        color: cc.fg; opacity: 0.7; font.pixelSize: 12; leftPadding: 4
+                    }
+                    Repeater {
+                        model: cc.apps.length
+                        Column {
+                            required property int index
+                            readonly property var a: cc.apps[index] || ({})
+                            width: aCol.width
+                            spacing: 4
+                            Text { renderType: cc.txtRender; width: parent.width; text: parent.a.nombre || ""; color: cc.fg; font.pixelSize: 12; elide: Text.ElideRight; leftPadding: 4 }
+                            BarSlider {
+                                width: parent.width; height: 44
+                                glyph: parent.a.silencio ? "speakerMuted" : "speakerHigh"
+                                value: parent.a.volumen || 0
+                                lectura: parent.a.silencio ? "Silencio" : Math.round(shown * 100) + "%"
+                                onPressedChanged: cc.appsMoviendo = pressed
+                                onReleased: (v) => { cc.appsMoviendo = false; cc.audioHacer("volumen " + parent.a.id + " " + v.toFixed(2)) }
+                                onIconClicked: cc.audioHacer("silencio " + parent.a.id)
+                            }
+                        }
+                    }
+                }
             }
         }
 

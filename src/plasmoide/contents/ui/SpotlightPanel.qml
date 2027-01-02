@@ -157,8 +157,19 @@ Rectangle {
                                 Kirigami.Icon {
                                     width: 60; height: 60; y: 12; anchors.horizontalCenter: parent.horizontalCenter
                                     source: cell.modelData.icon
+                                    roundToIconSize: false      // si no, baja a 48 y los animables se ven más grandes
+                                    visible: !vivo.active
                                     scale: over.pressed ? 0.9 : 1
                                     Behavior on scale { NumberAnimation { duration: 90 } }
+                                }
+                                Loader {
+                                    id: vivo
+                                    width: 60; height: 60; y: 12; anchors.horizontalCenter: parent.horizontalCenter
+                                    readonly property string app: clases.cual(cell.modelData.path)
+                                    active: app !== ""
+                                    scale: over.pressed ? 0.9 : 1
+                                    Behavior on scale { NumberAnimation { duration: 90 } }
+                                    sourceComponent: IconoVivo { app: vivo.app }
                                 }
                                 Text {
                                     x: 6; y: 80; width: parent.width - 12
@@ -167,7 +178,10 @@ Rectangle {
                                     horizontalAlignment: Text.AlignHCenter
                                     elide: Text.ElideRight
                                 }
-                                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onClicked: panel.launch(cell.modelData.path) }
+                                MouseArea { id: over; anchors.fill: parent; hoverEnabled: true
+                                            onClicked: { if (vivo.item) vivo.item.animar(); abrir.restart() } }
+                                // Faro se cierra al abrir: que la animación alcance a verse
+                                Timer { id: abrir; interval: vivo.active ? 420 : 0; onTriggered: panel.launch(cell.modelData.path) }
                             }
                         }
                     }
@@ -175,6 +189,8 @@ Rectangle {
             }
         }
     }
+
+    IconoVivo { id: clases; visible: false }
 
     ListView {
         id: list

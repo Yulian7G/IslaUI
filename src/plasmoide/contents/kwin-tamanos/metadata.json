@@ -8,6 +8,6 @@
         "Version": "1.0"
     },
     "X-Plasma-API": "declarativescript",
-    "X-Plasma-MainScript": "ui/tamanos2.qml",
+    "X-Plasma-MainScript": "ui/tamanos3.qml",
     "X-Plasma-API-Minimum-Version": "6.0"
 }

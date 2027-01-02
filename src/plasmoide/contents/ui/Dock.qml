@@ -43,7 +43,10 @@ Window {
     LayerShell.Window.scope: "dock"
     LayerShell.Window.layer: LayerShell.Window.LayerTop
     LayerShell.Window.anchors: LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-    LayerShell.Window.exclusionZone: 0
+    // siempre visible: se reserva su franja y las ventanas maximizadas terminan justo encima
+    readonly property bool fijo: prefs.dockFijo === true
+    LayerShell.Window.exclusionZone: fijo ? slabH + 8 : 0
+    onFijoChanged: sync()
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     readonly property bool _wantVisible: enabledByUser && !editing
     visible: false
@@ -116,6 +119,14 @@ Window {
         function run(c) { connectSource(c + " # " + Turno.s("dock:68")) }
     }
 
+    P5Support.DataSource {   // qué tema de iconos hay puesto (basta con preguntarlo al arrancar)
+        engine: "executable"
+        connectedSources: ["kreadconfig6 --file kdeglobals --group Icons --key Theme"]
+        onNewData: (source, data) => {
+            dock.temaIsla = String(data["stdout"] || "").trim().indexOf("Isla") === 0
+            disconnectSource(source)
+        }
+    }
     TaskManager.ActivityInfo { id: ai }
     TaskManager.TasksModel {
         id: tasks
@@ -145,7 +156,7 @@ Window {
         target: maxInfo.item
         when: maxInfo.item !== null
         property: "dodgeRect"
-        value: dock.prefs.dockEsquivar !== true ? Qt.rect(0, 0, 0, 0) : Qt.rect(
+        value: dock.prefs.dockEsquivar !== true || dock.fijo ? Qt.rect(0, 0, 0, 0) : Qt.rect(
             Math.round(dock.dodgeScreenRect.x + dock.restX - 10),
             Math.round(dock.dodgeScreenRect.y + dock.dodgeScreenRect.height - dock.slabH - 8),
             Math.round(dock.restW + 20),
@@ -178,7 +189,7 @@ Window {
     }
     readonly property bool inUse: hover.hovered || menu.open || dragK >= 0
     function sync() {
-        if (!maximized || inUse) { hideT.stop(); if (hidden) showT.restart() }
+        if (fijo || !maximized || inUse) { hideT.stop(); if (hidden) showT.restart() }
         else { showT.stop(); if (!hidden) hideT.restart() }
     }
     onInUseChanged: sync()
@@ -191,12 +202,29 @@ Window {
     property real zoom: hover.hovered && !hidden && !menu.open && dragK < 0 ? 1 : 0
     Behavior on zoom { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     // posiciones de todos los huecos: se calculan con el dock sin ampliar, así no se persigue a sí mismo
+    //  lupa: crecen el icono y sus vecinos      ola: los iconos se levantan sin crecer
+    //  vivo: el señalado sube un poco y hace su propia animación
+    //  luz: una placa de cristal se desliza bajo el señalado
+    // «Ampliación» marca cuánto en todos. Vivo y luz no cambian el ancho del dock: si el ancho cambia
+    // al pasar de un icono a otro, todo tiembla.
+    readonly property string modoCursor: ({ ola: "ola", vivo: "vivo", uno: "vivo", luz: "luz", meneo: "luz" })[prefs.dockHover] || "lupa"
+    // hace la animación de una app de Isla sin que cuente como abrirla
+    function juega(app) {
+        if (!dibuja || app === "" || avances[app] !== undefined) return
+        var a = Object.assign({}, avances); a[app] = 0; avances = a
+    }
     readonly property var lay: {
-        var n = count, s = [], x = [], extra = 0, k
+        var n = count, s = [], x = [], h = [], extra = 0, k
+        var volando = Object.keys(boing).length > 0
         for (k = 0; k < n; k++) {
             var c = restX + k * (base + gap) + base / 2 + (k === n - 1 ? sep : 0)
-            var d = (mx - c) / (base * 1.35)
-            s.push(1 + zoom * zoomMax * Math.exp(-d * d))
+            var d = (mx - c) / (base * (modoCursor === "ola" ? 1.1 : 1.35))
+            var cerca = zoom * Math.exp(-d * d)
+            var crece = modoCursor === "lupa" ? cerca * zoomMax : 0
+            h.push(modoCursor === "ola" ? cerca * zoomMax * base * 0.6 : 0)
+            // el que despega crece dentro del acomodo: los vecinos le abren sitio en vez de quedar tapados
+            var it = volando && k > 0 && k < n - 1 ? rep.itemAt(k - 1) : null
+            s.push((1 + crece) * (it ? 1 + 0.3 * crecidoDe(it.key) : 1))
             extra += base * (s[k] - 1)
         }
         var at = restX - extra / 2
@@ -205,7 +233,7 @@ Window {
             x.push(at + base * s[k] / 2)
             at += base * s[k] + gap
         }
-        return { s: s, x: x, left: restX - extra / 2, w: restW + extra }
+        return { s: s, x: x, h: h, left: restX - extra / 2, w: restW + extra }
     }
     // el icono más cercano: entre dos iconos no se "pierde" la selección
     readonly property int pointed: {
@@ -221,30 +249,96 @@ Window {
     onPointedChanged: if (pointed >= 0) tipK = pointed
     property string tip: ""
 
-    // apps que están rebotando: nombre -> segundo en que empezaron
-    property var boing: ({})
+    // ---- animación al abrir una app (se elige en Configuración → Dock) ----
+    //  brincos: salta tres veces o más hasta que aparece la ventana
+    //  flotar: sube, se queda flotando y aterriza
+    //  salto: toma impulso, da un salto y se queda apoyado mientras se anima
+    //  gelatina: se tambalea sin despegarse de la barra
+    // En las tres últimas las apps de Isla crecen para que se vea su dibujo y los vecinos les abren sitio.
+    // Los avisos de una app que pide atención van siempre a brincos, que llaman más.
+    readonly property string modoAnim: ["brincos", "flotar", "gelatina"].indexOf(prefs.dockAnim) >= 0 ? prefs.dockAnim : "salto"
+    property var boing: ({})                 // nombre -> { ini, fin, modo, vivo }
     property real clock: 0
-    readonly property real hop: 0.56         // lo que dura un salto
-    function startBounce(key) {
+    readonly property real hop: 0.56         // lo que dura un brinco
+    readonly property real impulso: 0.12     // se agacha antes de saltar
+    readonly property real aire: 0.4         // el salto o el despegue
+    readonly property real golpe: 0.22       // aplastón al tocar el suelo
+    readonly property real ciclo: 1.3        // cada cuánto repiten las apps sin animación propia
+    readonly property real muestra: 2.1      // lo mínimo que dura una app de Isla
+    readonly property real encoge: 0.3       // vuelta a su sitio y a su tamaño
+    function startBounce(key, aviso, vivo) {
         if (key === "" || boing[key] !== undefined) return
-        var b = Object.assign({}, boing); b[key] = clock; boing = b
+        var b = Object.assign({}, boing)
+        b[key] = { ini: clock, fin: -1, modo: aviso === true ? "brincos" : modoAnim, vivo: vivo === true }
+        boing = b
     }
+    // segundo en que va (salto y gelatina se repiten en las apps sin animación propia)
+    function enCiclo(e) { return e.vivo ? clock - e.ini : (clock - e.ini) % ciclo }
+    function entre01(x) { return Math.max(0, Math.min(1, x)) }
     function liftFor(key) {
-        if (boing[key] === undefined) return 0
-        var f = ((clock - boing[key]) / hop) % 1
-        return base * 0.6 * 4 * f * (1 - f)          // sube frenando y cae acelerando
+        var e = boing[key]
+        if (e === undefined || e.modo === "gelatina") return 0
+        var t = clock - e.ini
+        if (e.modo === "brincos") { var a = (t / hop) % 1; return base * 0.6 * 4 * a * (1 - a) }
+        if (e.modo === "flotar") {
+            var sube = Math.min(1, t / aire) - 1
+            var alto = 1 + 2.7 * sube * sube * sube + 1.7 * sube * sube       // llega pasándose un poco
+            if (e.fin >= 0) { var cae = entre01((clock - e.fin) / encoge); alto = 1 - cae * cae }
+            var vaiven = t > aire ? Math.sin((t - aire) * 2 * Math.PI / 1.2) * 0.04 : 0
+            return base * (0.24 + vaiven) * alto
+        }
+        var f = (enCiclo(e) - impulso) / aire
+        return f > 0 && f < 1 ? base * 0.42 * 4 * f * (1 - f) : 0
     }
-    // se detiene al tocar el suelo, cuando la ventana ya apareció (o a los 12 s)
+    // cuánto ha crecido una app de Isla, de 0 a 1
+    function crecidoDe(key) {
+        var e = boing[key]
+        if (e === undefined || !e.vivo || e.modo === "brincos") return 0
+        var x = e.fin >= 0 ? 1 - entre01((clock - e.fin) / encoge)
+                           : entre01((clock - e.ini - (e.modo === "salto" ? impulso : 0)) / aire)
+        return x * x * (3 - 2 * x)
+    }
+    // positivo: ancho y bajo; negativo: estirado
+    function aplastaFor(key) {
+        var e = boing[key]
+        if (e === undefined || e.modo === "brincos") return 0
+        if (e.modo === "flotar") return e.fin < 0 ? 0 : Math.sin(Math.PI * entre01((clock - e.fin - encoge) / golpe))
+        if (e.fin >= 0) return 0
+        var t = enCiclo(e)
+        if (e.modo === "gelatina") return t > 1 ? 0 : 1.5 * Math.sin(t * 2 * Math.PI / 0.34) * Math.exp(-t / 0.3) * (1 - t)
+        if (t < impulso) return 0.8 * Math.sin(Math.PI * t / impulso)
+        var g = (t - impulso - aire) / golpe
+        return g > 0 && g < 1 ? Math.sin(Math.PI * g) : 0
+    }
+    readonly property bool dibuja: prefs.dockIconos !== false      // los iconos con animación propia la usan
+    readonly property string efecto: prefs.dockEfecto === "destello" || prefs.dockEfecto === "nada" ? prefs.dockEfecto : "onda"
+    // las apps sin animación propia tienen un efecto al caer. Devuelve su avance (0 a 1) o -1
+    function efectoDe(key) {
+        var e = boing[key]
+        if (efecto === "nada" || e === undefined || e.vivo || (e.modo !== "salto" && e.modo !== "flotar")) return -1
+        var p = e.modo === "salto" ? (enCiclo(e) - impulso - aire * 0.9) / 0.65 : (clock - e.ini - aire) / 0.65
+        return p > 0 && p < 1 ? p : -1
+    }
+    // termina cuando la ventana ya apareció y el icono está en su sitio (o a los 12 s)
     function settle() {
         var b = Object.assign({}, boing), changed = false
         for (var key in b) {
-            var t = clock - b[key], ready = false
+            var e = b[key], t = clock - e.ini, ready = false
+            if (e.fin >= 0) {
+                if (clock - e.fin >= encoge + (e.modo === "flotar" ? golpe : 0)) { delete b[key]; changed = true }
+                continue
+            }
             for (var i = 0; i < rep.count; i++) {
                 var it = rep.itemAt(i)
                 if (it && it.key === key && it.running && !it.starting) ready = true
             }
-            var landed = Math.floor(t / hop) > Math.floor((t - 0.05) / hop)
-            if (landed && ((ready && t > 3 * hop - 0.05) || t > 12)) { delete b[key]; changed = true }
+            var acaba = ready || t > 12
+            if (e.modo === "brincos") {
+                var landed = Math.floor(t / hop) > Math.floor((t - 0.05) / hop)
+                if (landed && ((ready && t > 3 * hop - 0.05) || t > 12)) { delete b[key]; changed = true }
+            } else if (e.vivo || e.modo === "flotar") {
+                if ((ready && t >= (e.vivo ? muestra : 1)) || t > 12) { b[key] = { ini: e.ini, fin: clock, modo: e.modo, vivo: e.vivo }; changed = true }
+            } else if (acaba && enCiclo(e) >= (e.modo === "salto" ? 1.15 : 1)) { delete b[key]; changed = true }
         }
         if (changed) boing = b
     }
@@ -252,6 +346,38 @@ Window {
         running: Object.keys(dock.boing).length > 0
         onTriggered: { dock.clock += Math.min(frameTime, 0.04); dock.settle() }
     }
+
+    property var abiertas: ({})              // qué apps de Isla ya estaban abiertas
+    property var estrenos: ({})              // cuándo se animó cada una por última vez
+    property bool estrenable: false          // las que ya lo estaban al arrancar no se animan
+    // se cuenta desde que el dock ya tiene sus apps: al reiniciar Plasma no deben animarse las abiertas
+    Timer { running: dock.loaded; interval: 2500; onTriggered: dock.estrenable = true }
+    // el avance vive en el dock (como el salto): Plasma rehace el icono al abrir la app y así no se corta
+    property var avances: ({})
+    function estrenar(app) {
+        // una sola vez por apertura: el clic y la ventana que aparece son la misma
+        if (app === "" || Date.now() - (estrenos[app] || 0) < 5000) return false
+        estrenos[app] = Date.now()
+        if (!dibuja) return true          // sin animación del dibujo: solo el movimiento
+        // el dibujo empieza cuando el icono ya llegó a su sitio (Faro no se mueve: empieza casi al momento)
+        var espera = app === "buscar" || modoAnim === "brincos" ? 0.1 : modoAnim === "flotar" ? 0.28 : 0.46
+        var a = Object.assign({}, avances); a[app] = -espera; avances = a
+        return true
+    }
+    FrameAnimation {
+        running: Object.keys(dock.avances).length > 0
+        onTriggered: {
+            var a = Object.assign({}, dock.avances)
+            for (var app in a) {
+                a[app] += Math.min(frameTime, 0.05) / (app === "archivos" ? 1.15 : app === "dolphin" ? 1.9 : 1.4)
+                if (a[app] >= 1) delete a[app]
+            }
+            dock.avances = a
+        }
+    }
+    IconoVivo { id: clases; visible: false; temaIsla: dock.temaIsla }
+    // con otro tema de iconos no se cambia el dibujo de las apps de KDE
+    property bool temaIsla: false
 
     component Slot: Item {
         id: slot
@@ -264,6 +390,16 @@ Window {
         property bool starting: false
         property string key: ""
         property url art: ""             // dibujo propio en vez del icono del tema
+        property string vivo: ""         // app de Isla: icono propio, que se anima al abrirla
+        onRunningChanged: revisar()
+        onVivoChanged: revisar()
+        function revisar() {
+            if (vivo === "") return
+            if (running && dock.abiertas[vivo] !== true && dock.estrenable) estrenar()
+            dock.abiertas[vivo] = running
+        }
+        function estrenar() { if (dock.estrenar(vivo)) dock.startBounce(key, false, dock.dibuja) }
+        Component.onDestruction: if (vivo !== "" && running) dock.abiertas[vivo] = false
         // el icono «recibe» la ventana que se minimiza (se infla y vuelve) y se hunde al soltarla
         property bool minimizada: false
         property bool listo: false
@@ -284,32 +420,70 @@ Window {
         readonly property bool dragged: dock.dragK === k
         x: dragged ? dock.mx - width / 2 : (dock.lay.x[k] === undefined ? 0 : dock.lay.x[k]) - width / 2
         Behavior on x { enabled: dock.dragK >= 0 && !slot.dragged; NumberAnimation { duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] } }
-        z: dragged ? 5 : 0
+        z: dragged ? 5 : lift > 0 ? 4 : 0
         scale: dragged ? 1.15 : 1
         Behavior on scale { NumberAnimation { duration: 140 } }
         width: dock.base * s
         height: dock.base * s
         y: content.height - 8 - 11 - height - lift
-        readonly property real lift: dock.liftFor(key)
-onStartingChanged: if (starting) dock.startBounce(key)
-        Component.onCompleted: { if (starting) dock.startBounce(key); Qt.callLater(function () { if (slot) slot.listo = true }) }
-        onAttentionChanged: if (attention) dock.startBounce(key)
-        Kirigami.Icon {
-            // tamaño fijo y escalado: el icono no se vuelve a generar en cada fotograma
-            width: Math.round(dock.base * (1 + dock.zoomMax)); height: width
-            anchors.centerIn: parent
-            scale: slot.width / width * slot.salto
-            smooth: true
-            source: slot.source
-            visible: String(slot.art) === ""
-        }
-        Image {
+        readonly property real lift: dock.liftFor(key) + (dock.lay.h[k] || 0) + alza * dock.base * dock.zoomMax * (dock.modoCursor === "vivo" ? 0.28 : 0.12)
+        // el señalado en vivo y luz: sube suave y crece apenas, sin empujar a nadie
+        readonly property bool senalado: (dock.modoCursor === "vivo" || dock.modoCursor === "luz") && dock.pointed === k
+        property real alza: senalado ? 1 : 0
+        Behavior on alza { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+        onSenaladoChanged: if (senalado && dock.modoCursor === "vivo") dock.juega(vivo)
+        readonly property real aplasta: dock.aplastaFor(key)
+        readonly property real avanceEfecto: dock.efectoDe(key)
+        readonly property real latido: avanceEfecto < 0 || dock.efecto !== "destello" ? 0 : Math.sin(Math.PI * Math.min(1, avanceEfecto * 2))
+onStartingChanged: if (starting) dock.startBounce(key, false, vivo !== "" && dock.dibuja)
+        Component.onCompleted: { if (starting) dock.startBounce(key, false, vivo !== "" && dock.dibuja); revisar(); Qt.callLater(function () { if (slot) slot.listo = true }) }
+        onAttentionChanged: if (attention) dock.startBounce(key, true)
+        // los tres dibujos posibles van juntos para aplastarlos contra el suelo al aterrizar
+        Item {
             anchors.fill: parent
-            visible: String(slot.art) !== ""
-            source: slot.art
-            sourceSize: Qt.size(160, 160)
-            scale: slot.salto
-            smooth: true; mipmap: true
+            scale: 1 + slot.alza * dock.zoomMax * (dock.modoCursor === "vivo" ? 0.24 : 0.12) + 0.1 * slot.latido
+            transform: Scale {
+                origin.x: slot.width / 2; origin.y: slot.height
+                xScale: 1 + 0.16 * slot.aplasta; yScale: 1 - 0.16 * slot.aplasta
+            }
+            Kirigami.Icon {
+                // tamaño fijo y escalado: el icono no se vuelve a generar en cada fotograma
+                width: Math.round(dock.base * (1 + dock.zoomMax)); height: width
+                anchors.centerIn: parent
+                scale: slot.width / width * slot.salto
+                smooth: true
+                source: slot.source
+                visible: String(slot.art) === "" && slot.vivo === ""
+            }
+            Loader {
+                id: dibujo
+                width: Math.round(dock.base * (1 + dock.zoomMax)); height: width
+                anchors.centerIn: parent
+                scale: slot.width / width * slot.salto
+                active: slot.vivo !== ""
+                sourceComponent: IconoVivo {
+                    app: slot.vivo
+                    t: dock.avances[slot.vivo] === undefined ? 1 : Math.max(0, dock.avances[slot.vivo])
+                }
+            }
+            Image {
+                anchors.fill: parent
+                visible: String(slot.art) !== ""
+                source: slot.art
+                sourceSize: Qt.size(160, 160)
+                scale: slot.salto
+                smooth: true; mipmap: true
+            }
+        }
+        Loader {   // en el suelo, por detrás del icono
+            anchors.fill: parent; z: -1
+            active: slot.avanceEfecto >= 0 && dock.efecto === "onda"
+            sourceComponent: Onda { p: Math.max(0, slot.avanceEfecto) }
+        }
+        Loader {
+            anchors.fill: parent
+            active: slot.avanceEfecto >= 0 && dock.efecto === "destello"
+            sourceComponent: Destello { p: Math.max(0, slot.avanceEfecto) }
         }
         Rectangle {   // punto de "está abierta"
             visible: slot.running
@@ -346,10 +520,26 @@ onStartingChanged: if (starting) dock.startBounce(key)
             LiquidRimVivo { radius: slab.radius }
         }
 
+        Rectangle {   // modo luz: la placa de cristal que acompaña al cursor
+            width: dock.base + 12; height: width; radius: width * 0.3
+            x: (dock.lay.x[dock.tipK] || 0) - width / 2
+            y: content.height - 8 - 11 - dock.base - 6 - dock.base * dock.zoomMax * 0.06
+            opacity: dock.modoCursor === "luz" && dock.pointed >= 0 ? 1 : 0
+            visible: opacity > 0
+            border.width: 1; border.color: Qt.alpha(Kirigami.Theme.textColor, 0.34)
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(Kirigami.Theme.textColor, 0.26) }
+                GradientStop { position: 1; color: Qt.alpha(Kirigami.Theme.textColor, 0.08) }
+            }
+            Behavior on opacity { NumberAnimation { duration: 180 } }
+            Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        }
+
         Slot {
             k: 0
             label: "Buscar"
             source: "plasma-search"
+            vivo: "buscar"
         }
         Repeater {
             id: rep
@@ -359,6 +549,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
                 required property int index
                 k: index + 1
                 source: model.decoration
+                vivo: clases.cual(String(model.AppId) + " " + String(model.LauncherUrlWithoutIcon))
                 label: model.AppName || model.display || ""
                 running: model.IsWindow === true || model.IsGroupParent === true
                 active: model.IsActive === true
@@ -551,13 +742,13 @@ onStartingChanged: if (starting) dock.startBounce(key)
         function onDataChanged() { Qt.callLater(dock.checkMin) }
     }
     // repaso por si una ventana nueva se unió a un grupo o KWin se reinició
-    Timer { interval: 1500; repeat: true; running: dock.visible; onTriggered: dock.publish() }
+    Timer { interval: 3000; repeat: true; running: dock.visible; onTriggered: dock.publish() }
 
     // ---- acciones ----
     // mientras la app arranca, un segundo clic la lanzaba otra vez y salían dos ventanas
     property var lanzadas: ({})
     function activate(k, item) {
-        if (k === 0) { exec.run("busctl --user call org.kde.krunner /App org.kde.krunner.App toggleDisplay"); return }
+        if (k === 0) { estrenos.buscar = 0; estrenar("buscar"); exec.run("busctl --user call org.kde.krunner /App org.kde.krunner.App toggleDisplay"); return }
         if (k === count - 1) { exec.run("setsid -f dolphin trash:/ >/dev/null 2>&1"); return }
         var t = rep.itemAt(k - 1)
         if (!t) return
@@ -571,7 +762,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
         } else if (m.IsLauncher === true) {
             if (Date.now() - (lanzadas[t.key] || 0) < 5000) return
             lanzadas[t.key] = Date.now()
-            startBounce(t.key); tasks.requestActivate(idx)
+            t.estrenar(); startBounce(t.key, false, t.vivo !== "" && dibuja); tasks.requestActivate(idx)
         } else if (m.IsActive === true && m.IsMinimized !== true) {
             publish(); tasks.requestToggleMinimized(idx)
         } else tasks.requestActivate(idx)
@@ -591,7 +782,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
         if (m.IsLauncher === true) rows.push({ id: "open", label: "Abrir" })
         // no se depende de CanLaunchNewInstance: Plasma no lo marca en todas (p. ej. Archivos) y la opción
         // no salía. Solo se quita en las de IslaUI que son de una sola ventana.
-        else if (!/org\.islaui\.(notas|musica)/.test(String(url))) rows.push({ id: "new", label: "Abrir otra ventana" })
+        else if (!/org\.islaui\.(notas|musica|reloj)/.test(String(url))) rows.push({ id: "new", label: "Abrir otra ventana" })
         rows.push(pinned ? { id: "unpin", label: "Quitar del Dock" } : { id: "pin", label: "Mantener en el Dock" })
         if (pinned && k > 1) rows.push({ id: "left", label: "Mover a la izquierda" })
         if (pinned && k < count - 2) rows.push({ id: "right", label: "Mover a la derecha" })
@@ -632,7 +823,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
         LayerShell.Window.scope: "dock"
         LayerShell.Window.layer: LayerShell.Window.LayerTop
         LayerShell.Window.anchors: LayerShell.Window.AnchorBottom
-        LayerShell.Window.exclusionZone: 0
+        LayerShell.Window.exclusionZone: dock.fijo ? -1 : 0
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
         Component.onCompleted: if (dock.pinFn) dock.pinFn(pad, dock.targetScreen)
         Item {
@@ -688,7 +879,7 @@ onStartingChanged: if (starting) dock.startBounce(key)
         LayerShell.Window.scope: "dock"
         LayerShell.Window.layer: LayerShell.Window.LayerTop
         LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
-        LayerShell.Window.exclusionZone: 0
+        LayerShell.Window.exclusionZone: dock.fijo ? -1 : 0
         LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
         Component.onCompleted: if (dock.pinFn) dock.pinFn(menu, dock.targetScreen)
         function show(slot) {

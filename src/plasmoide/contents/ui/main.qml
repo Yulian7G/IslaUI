@@ -28,6 +28,10 @@ PlasmoidItem {
     property string mArt: ""
     property string artSource: ""
     property bool ccOpen: false
+    property var ccItem: null          // el contenido del centro de control
+    property bool ccRelevo: false      // la copia de la barra ya está puesta en el centro de control
+    property real ccCorte: 0           // dónde empieza, dentro de la barra, la parte que releva
+    property bool ccListo: false       // el centro de control ya está en pantalla: empiezan sus animaciones
 
     readonly property string scriptDir: Qt.resolvedUrl("../scripts").toString().replace("file://", "")
     function isRealScreen(s) { return !!s && s.name !== "" && s.width >= 64 && s.height >= 64 }
@@ -77,6 +81,7 @@ PlasmoidItem {
     }
 
     // Limpieza única: si una versión anterior dejó el panel con la ocultación desactivada, se restaura
+    Timer { interval: 4000; running: true; onTriggered: ctl.run("python3 '" + root.scriptDir.replace(/'/g, "'\\''") + "/reloj_motor.py' isla # " + Turno.s("main:relojisla")) }
     Component.onCompleted: {
         mediaWatch()
         ctl.run("bash \"" + scriptDir + "/panel.sh\" close")
@@ -110,8 +115,11 @@ PlasmoidItem {
         onLoaded: { item.scriptDir = root.scriptDir; item.host = root; item.open() }
     }
     // Los ajustes viven en Configuración de Isla; la ventana propia queda para cuando no está instalada
-    function openSettings() {
-        settingsOpen.connectSource("b=\"$HOME/.local/bin/cristal-settings\"; if [ -x \"$b\" ] && [ -e \"${XDG_DATA_HOME:-$HOME/.local/share}/islaui/configuracion.islaui\" ]; then setsid -f \"$b\" islaui >/dev/null 2>&1; echo app; else echo ventana; fi # " + Turno.s("main:67"))
+    // pagina: "islaui" (por defecto) o "notificaciones"
+    function openSettings(pagina) {
+        var p = pagina === "notificaciones" ? pagina : "islaui"
+        var sin = p === "notificaciones" ? "setsid -f systemsettings kcm_notifications >/dev/null 2>&1; echo app" : "echo ventana"
+        settingsOpen.connectSource("b=\"$HOME/.local/bin/cristal-settings\"; if [ -x \"$b\" ] && [ -e \"${XDG_DATA_HOME:-$HOME/.local/share}/islaui/configuracion.islaui\" ]; then setsid -f \"$b\" " + p + " >/dev/null 2>&1; echo app; else " + sin + "; fi # " + Turno.s("main:67"))
     }
     P5Support.DataSource {
         id: settingsOpen
@@ -141,12 +149,14 @@ PlasmoidItem {
     }
     function toggleMission() { if (mission.item) mission.item.toggle(); else mission.active = true }
     // IslaStage: la columna solo existe mientras está encendido
+    property var stageJuntas: []          // apps marcadas para verse a la vez
+    property bool stageAcomodar: false
     Loader {
         id: stage
         readonly property bool wanted: root.prefs.stage === true
         onWantedChanged: {
-            if (wanted) setSource("Stage.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen, "remapFn": root.needsRemap, "todas": root.prefs.stageTodas === true })
-            else if (item) { item.stop(); stageOff.restart() }
+            if (wanted) setSource("Stage.qml", { "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen, "remapFn": root.needsRemap, "todas": root.prefs.stageTodas === true, "jefe": root })
+            else { root.stageAcomodar = false; if (item) { item.stop(); stageOff.restart() } root.stageJuntas = [] }
         }
     }
     Binding { target: stage.item; when: stage.item !== null; property: "targetScreen"; value: root.targetScreen }
@@ -168,7 +178,7 @@ PlasmoidItem {
                 for (var i = 0; i < s.length; i++) if (s[i].name === modelData) return s[i]
                 return null
             }
-            Component.onCompleted: setSource("Stage.qml", { "scriptDir": root.scriptDir, "targetScreen": pantalla, "pinFn": root.pinScreen, "remapFn": root.needsRemap, "extra": true })
+            Component.onCompleted: setSource("Stage.qml", { "scriptDir": root.scriptDir, "targetScreen": pantalla, "pinFn": root.pinScreen, "remapFn": root.needsRemap, "extra": true, "jefe": root })
             property Binding seguir: Binding { target: otra.item; when: otra.item !== null; property: "targetScreen"; value: otra.pantalla }
         }
     }
@@ -191,6 +201,17 @@ PlasmoidItem {
         if (prefs.sonidos === false) return
         var f = "\"" + scriptDir + "/../sounds/" + name + ".wav\""
         ctl.run("pw-play " + f + " 2>/dev/null || paplay " + f + " # " + Turno.s("main:123"))
+    }
+    // el sonido que pide una app al avisar. Se reproduce en otro proceso: Plasma lo haría dentro del
+    // escritorio y, si el audio falla, este se queda congelado (errores 511472 y 525767 de KDE)
+    property double notifSoundT: 0
+    function notificationSound(h) {
+        if (!h || h["suppress-sound"] === true || h["suppress-sound"] === "true") return
+        var name = String(h["sound-name"] || ""), file = String(h["sound-file"] || "")
+        if (name === "" && file === "") return
+        if (Date.now() - notifSoundT < 700) return          // una ráfaga de avisos suena una vez
+        notifSoundT = Date.now()
+        ctl.run("sh " + trayQ(scriptDir + "/sonido-aviso.sh") + " " + trayQ(name) + " " + trayQ(file) + " # " + Turno.s("main:sonidoaviso"))
     }
     // IslaDrop: el envío lo lleva KDE Connect como tarea de Plasma. Se espera a que aparezca para
     // sonar cuando de verdad termina, falla o se cancela; si fue tan rápido que ni apareció, salió bien
@@ -233,6 +254,12 @@ PlasmoidItem {
         for (var i = 0; i < timerList.count; i++) {
             var t = timerList.get(i)
             if (!t.done && t.rest === 0 && timerNow >= t.until) {
+                // los de Reloj avisan con su notificación: aquí solo se retiran, para no avisar dos veces
+                if (t.ext) {
+                    timerList.remove(i--)
+                    if (timerList.count === 0 && island.item && island.item.kind === "timer") island.item.close()
+                    continue
+                }
                 timerList.setProperty(i, "done", true)
                 ctl.run("pw-play /usr/share/sounds/freedesktop/stereo/complete.oga # " + Turno.s("main:167"))
                 var c = islandCard(); if (c) c.show_("timer")
@@ -250,16 +277,32 @@ PlasmoidItem {
     function addTimer(seconds) {
         if (!(seconds > 0)) return
         timerNow = Date.now()
-        timerList.append({ total: seconds, until: timerNow + seconds * 1000, rest: 0, done: false })
+        timerList.append({ total: seconds, until: timerNow + seconds * 1000, rest: 0, done: false, ext: "" })
         timerTick()                          // la píldora ya anima su propia aparición
+    }
+    // los temporizadores de la app Reloj: ella manda, la isla los enseña
+    function ordenReloj(que, id) { ctl.run("python3 '" + scriptDir.replace(/'/g, "'\\''") + "/reloj_motor.py' orden " + que + " " + id.replace(/[^0-9a-f]/g, "") + " # " + Turno.s("main:reloj")) }
+    function temporizadoresReloj(texto) {
+        var lista
+        try { lista = JSON.parse(texto) } catch (e) { return }
+        for (var i = timerList.count - 1; i >= 0; i--) if (timerList.get(i).ext) timerList.remove(i)
+        timerNow = Date.now()
+        lista.forEach(function (t) {
+            if (t.resto !== 0 || timerNow < t.hasta)
+                timerList.append({ total: t.total, until: t.hasta, rest: t.resto, done: false, ext: t.id })
+        })
+        timerTick()
+        if (timerList.count === 0 && island.item && island.item.kind === "timer") island.item.close()
     }
     function pauseTimer(i) {
         var t = timerList.get(i)
+        if (t.ext) { ordenReloj(t.rest > 0 ? "seguir" : "pausar", t.ext); return }
         if (t.rest > 0) { timerList.setProperty(i, "until", Date.now() + t.rest); timerList.setProperty(i, "rest", 0) }
         else timerList.setProperty(i, "rest", Math.max(1, t.until - Date.now()))
         timerTick()
     }
     function removeTimer(i) {
+        if (timerList.get(i).ext) ordenReloj("quitar", timerList.get(i).ext)
         timerList.remove(i)
         timerTick()
         if (timerList.count === 0 && island.item && island.item.kind === "timer") island.item.close()
@@ -761,12 +804,17 @@ PlasmoidItem {
     property bool stCharging: false
     // Cargador: se vigila aparte para reaccionar al momento (el estado de la batería tarda en actualizarse)
     property string acState: ""
+    // se relanza al terminar: con «interval» Plasma anotaba «already running» diez veces por segundo en el registro
     P5Support.DataSource {
+        id: acWatch
         engine: "executable"
-        interval: 100
-        connectedSources: ["bash \"" + root.scriptDir + "/acwait.sh\" \"" + root.acState + "\""]
+        function arm() { connectSource("bash \"" + root.scriptDir + "/acwait.sh\" \"" + root.acState + "\" # " + Turno.s("main:acwait")) }
+        Component.onCompleted: arm()
         onNewData: (source, data) => {
+            disconnectSource(source)
             var v = (data["stdout"] || "").trim()
+            acRearm.interval = v === "0" || v === "1" ? 100 : 15000
+            acRearm.restart()
             if (v !== "0" && v !== "1") return
             // suena solo al conectar (no al arrancar ya conectado); al desconectar, silencio
             if (v === "1" && root.acState === "0") root.sound("cargar")
@@ -774,19 +822,108 @@ PlasmoidItem {
             root.acState = v
         }
     }
+    Timer { id: acRearm; onTriggered: acWatch.arm() }
+    // Audífonos y headsets (experimental): gota 3D al conectar o desconectar Bluetooth, USB o jack 3.5 mm
+    property bool headsetOpen: false
+    property string headsetKind: "earbuds"
+    property string headsetName: ""
+    property int headsetBattery: -1
+    property string headsetVia: ""
+    property string headsetEvent: "connected"
+    property int headsetNonce: 0
+    Timer { id: headsetAutoHide; interval: 5400; onTriggered: root.headsetOpen = false }
+    readonly property bool avisarDispositivos: prefs.avisoDispositivos !== false
+    onAvisarDispositivosChanged: if (avisarDispositivos) headsetWatch.arm()
+    Loader { id: completa; active: root.avisarDispositivos; source: "Completa.qml" }
+    function showHeadset(kind, name, bat, via, ev) {
+        // nunca interrumpe: con No molestar o a pantalla completa no sale; con algo abierto, espera a que lo cierres
+        var noMolestar = notifLoader.item ? notifLoader.item.inhibited() : dnd
+        var callado = !avisarDispositivos ? "avisos apagados" : noMolestar ? "No molestar" : (completa.item !== null && completa.item.activa) ? "pantalla completa" : ""
+        if (callado !== "") { console.log("IslaUI dispositivos: no se muestra " + name + " (" + callado + ")"); return }
+        if (ccOpen || statusMenu !== "" || pillPlayerOpen || assistantCovering) {
+            console.log("IslaUI dispositivos: " + name + " espera a que cierres lo que está abierto")
+            headsetLuego.aviso = [kind, name, bat, via, ev]; headsetLuego.intentos = 30; headsetLuego.restart()
+            return
+        }
+        headsetLuego.stop()
+        var wasOpen = headsetOpen
+        var disc = ev === "disconnected"
+        var nombres = { earbuds: "Audífonos", headset: "Headset", phone: "Celular", laptop: "Laptop", speaker: "Bocina", speakerbox: "Bocina",
+                        speakermini: "Bocina", speakertower: "Bocina", gamepad: "Control", gamepad2: "Control", mouse: "Mouse", keyboard: "Teclado" }
+        headsetKind = nombres[kind] !== undefined ? kind : "headset"
+        headsetName = name || nombres[headsetKind]
+        headsetBattery = disc ? -1 : (isNaN(bat) ? -1 : bat)
+        headsetVia = via || ""
+        headsetEvent = disc ? "disconnected" : "connected"
+        if (!wasOpen) {
+            if (disc) kickPill()
+            else bouncePill()      // sin sonido: el aviso es solo visual
+        } else {
+            kickPill()
+        }
+        headsetOpen = true
+        headsetNonce++
+        headsetAutoHide.interval = disc ? 4600 : 5800
+        headsetAutoHide.restart()
+    }
+    P5Support.DataSource {
+        id: headsetWatch
+        engine: "executable"
+        function arm() {
+            if (root.avisarDispositivos) connectSource("python3 \"" + root.scriptDir + "/audifonos.py\" wait # " + Turno.s("main:audifonos"))
+        }
+        Component.onCompleted: arm()
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            var out = (data["stdout"] || "").trim()
+            if (out !== "" && out.charAt(0) === "{") {
+                root.netTick = (root.netTick + 1) % 8       // los iconos de la píldora se ponen al día ya
+                try {
+                    var ev = JSON.parse(out)
+                    if (ev && (ev.event === "connected" || ev.event === "disconnected")) {
+                        root.showHeadset(ev.kind || "headset", ev.name || "Audífonos", ev.battery !== undefined ? parseInt(ev.battery) : -1, ev.via || "", ev.event)
+                    }
+                } catch (e) { }
+            }
+            // sin respuesta (algo falló o se cerró) se espera más antes de volver, para no dar vueltas
+            headsetRearm.interval = out !== "" ? 200 : 15000
+            headsetRearm.restart()
+        }
+    }
+    Timer { id: headsetRearm; onTriggered: headsetWatch.arm() }
+    Timer {
+        id: headsetLuego
+        property var aviso: []
+        property int intentos: 0
+        interval: 1000; repeat: true
+        onTriggered: {
+            if (--intentos <= 0) { stop(); return }
+            if (!root.ccOpen && root.statusMenu === "" && !root.pillPlayerOpen && !root.assistantCovering) {
+                var a = aviso
+                stop()
+                root.showHeadset(a[0], a[1], a[2], a[3], a[4])
+            }
+        }
+    }
     readonly property real iconVol: lastVol >= 0 ? lastVol : stVol
     readonly property bool iconMuted: lastVol >= 0 ? lastMuted : stMuted
     // Red: avisa al momento de un cambio y así el icono no espera a la siguiente revisión
     property int netTick: 0
     P5Support.DataSource {
+        id: netWatch
         engine: "executable"
-        interval: 100
-        connectedSources: ["bash \"" + root.scriptDir + "/netwait.sh\""]
-        onNewData: (source, data) => { if ((data["stdout"] || "").trim() !== "") root.netTick = (root.netTick + 1) % 8 }
+        function arm() { connectSource("bash \"" + root.scriptDir + "/netwait.sh\" # " + Turno.s("main:netwait")) }
+        Component.onCompleted: arm()
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if ((data["stdout"] || "").trim() !== "") root.netTick = (root.netTick + 1) % 8
+            netRearm.restart()
+        }
     }
+    Timer { id: netRearm; interval: 1000; onTriggered: netWatch.arm() }
     P5Support.DataSource {
         engine: "executable"
-        interval: root.statusMenu !== "" ? 3000 : 6000
+        interval: root.statusMenu !== "" ? 3000 : (root.prefs.ahorro === true ? 15000 : 10000)
         connectedSources: ["sh \"" + root.scriptDir + "/pillstatus.sh\"" + (root.volNativo ? " n" : "") + " # " + root.netTick]
         onNewData: (source, data) => {
             var m = {}
@@ -849,7 +986,7 @@ PlasmoidItem {
     P5Support.DataSource {
         engine: "executable"
         connectedSources: [root.pc + "metadata --format '{{status}}@@{{artist}}@@{{title}}@@{{mpris:artUrl}}' 2>/dev/null"]
-        interval: root.prefs.ahorro === true ? 6000 : 4000
+        interval: root.prefs.ahorro === true ? 15000 : 10000      // repaso: los cambios llegan al instante (mediawait)
         onNewData: (source, data) => root.applyMedia(data["stdout"] || "")
     }
 
@@ -1003,7 +1140,7 @@ PlasmoidItem {
             // Si acabas de elegir un lugar, se ignoran respuestas viejas (de antes de elegirlo)
             if (wxPin !== "" && (w.city || "") !== wxPin) return
             wxTemp = w.temp; wxCode = w.code; wxDay = w.day !== 0
-            wxFeels = w.feels; wxHum = w.hum; wxWind = w.wind; wxCity = w.city || ""
+            wxFeels = w.feels; wxHum = w.hum; wxWind = w.wind; wxCity = w.city || ""; wxViento = w.u === "ingles" ? "mph" : "km/h"
             wxHourly = w.hourly || []; wxDaily = w.daily || []
         } catch (e) {}
     }
@@ -1046,6 +1183,10 @@ PlasmoidItem {
     property real wxFeels: 0
     property real wxHum: 0
     property real wxWind: 0
+    property string wxViento: "km/h"
+    // al cambiar de unidades en Configuración se vuelve a pedir el clima
+    readonly property string wxUnidades: prefs.unidades || ""
+    onWxUnidadesChanged: if (wxUnidades !== "") wxRefresh.connectSource("python3 " + scriptDir + "/weather.py # " + Turno.s("main:unidades"))
     property string wxCity: ""
     property var wxHourly: []
     property var wxDaily: []
@@ -1871,7 +2012,7 @@ PlasmoidItem {
                 return
             }
         }
-        if (dnd) return
+        if (info ? info.silenced : dnd) return
         var b = decodeEntities((body || "").replace(/<[^>]*>/g, "")).replace(/\n/g, " ")
         var sm = decodeEntities(summary || "")
         var name = app || desktopEntry || ""
@@ -2019,7 +2160,8 @@ PlasmoidItem {
                 var reply = JSON.parse(data["stdout"]).data
                 serial = reply[0]
                 var order = JSON.parse(reply[1])
-                if (order.kind === "assistant" && order.text.indexOf("@timer:") === 0) { if (spotlight.item) spotlight.item.close(); root.addTimer(parseInt(order.text.slice(7))) }
+                if (order.kind === "assistant" && order.text.indexOf("@reloj:") === 0) root.temporizadoresReloj(order.text.slice(7))
+                else if (order.kind === "assistant" && order.text.indexOf("@timer:") === 0) { if (spotlight.item) spotlight.item.close(); root.addTimer(parseInt(order.text.slice(7))) }
                 else if (order.kind === "assistant" && order.text === "@isladrop") { if (spotlight.item) spotlight.item.close(); root.openDrop() }
                 else if (order.kind === "assistant" && order.text.indexOf("@isladrop:") === 0) { if (spotlight.item) spotlight.item.close(); root.sendToPhone(["file://" + order.text.slice(10).split("/").map(encodeURIComponent).join("/")]) }
                 else if (order.kind === "assistant" && order.text === "@galeria") { if (spotlight.item) spotlight.item.close(); root.openGallery() }
@@ -2030,6 +2172,10 @@ PlasmoidItem {
                 else if (order.kind === "assistant" && order.text.indexOf("@focus:") === 0) root.focusFor(parseInt(order.text.slice(7)))
                 else if (order.kind === "assistant" && order.text === "@focusoff") root.focusOff()
                 else if (order.kind === "assistant" && order.text === "@ajustes") { if (spotlight.item) spotlight.item.close(); root.openSettings() }
+                else if (order.kind === "assistant" && order.text.indexOf("@audifonos:") === 0) {
+                    var hp = order.text.slice(11).split("|")
+                    root.showHeadset(hp[0] || "earbuds", hp[1] || "Audífonos", hp.length > 2 ? parseInt(hp[2]) : 88, hp.length > 3 ? hp[3] : "Bluetooth", hp.length > 4 ? hp[4] : "connected")
+                }
                 else if (assistant.item && order.kind === "assistant") { if (spotlight.item) spotlight.item.close(); assistant.item.toggle(order.text) }
                 else if (spotlight.item && order.kind === "toggle") spotlight.item.toggle()
                 else if (spotlight.item && order.kind === "query") spotlight.item.query(order.text)
@@ -2063,6 +2209,8 @@ PlasmoidItem {
         Component.onCompleted: if (root.barMode) setSource("Bar.qml", { "mudando": root.mudando, "sinAnimar": root.llegando, "viajando": root.viajando, "island": islandComp, "targetScreen": root.targetScreen, "pinFn": root.pinScreen, "remapFn": root.needsRemap })
         onStatusChanged: if (status === Loader.Error) console.warn("DynamicIsland: no se pudo crear la barra")
     }
+    Binding { target: barLoader.item; when: barLoader.item !== null; property: "oculta"; value: root.ccRelevo }
+    Binding { target: barLoader.item; when: barLoader.item !== null; property: "corte"; value: root.ccCorte }
     Binding { target: barLoader.item; when: barLoader.item !== null; property: "targetScreen"; value: root.targetScreen }
     Binding { target: barLoader.item; when: barLoader.item !== null; property: "sinAnimar"; value: root.llegando }
     Binding { target: barLoader.item; when: barLoader.item !== null; property: "mudando"; value: root.mudando }
@@ -2074,6 +2222,8 @@ PlasmoidItem {
         Component.onCompleted: if (root.barMode) setSource("Dock.qml", { "mudando": root.mudando, "sinAnimar": root.llegando, "viajando": root.viajando, "scriptDir": root.scriptDir, "targetScreen": root.targetScreen, "pinFn": root.pinScreen, "remapFn": root.needsRemap })
         onStatusChanged: if (status === Loader.Error) console.warn("DynamicIsland: no se pudo crear el dock")
     }
+    // modo de edición de Plasma: el dock y los widgets se apartan para dejar ver el escritorio
+    readonly property bool editandoPlasma: !!(Plasmoid.containment && Plasmoid.containment.corona && Plasmoid.containment.corona.editMode)
     Binding { target: dockLoader.item; when: dockLoader.item !== null; property: "targetScreen"; value: root.targetScreen }
     Binding { target: dockLoader.item; when: dockLoader.item !== null; property: "sinAnimar"; value: root.llegando }
     Binding { target: dockLoader.item; when: dockLoader.item !== null; property: "mudando"; value: root.mudando }
@@ -2087,7 +2237,7 @@ PlasmoidItem {
         target: dockLoader.item
         when: dockLoader.item !== null
         property: "editing"
-        value: !!(Plasmoid.containment && Plasmoid.containment.corona && Plasmoid.containment.corona.editMode)
+        value: root.editandoPlasma
     }
 
     Component {
@@ -2098,8 +2248,8 @@ PlasmoidItem {
         // señal de vida (modo rescate e instalador): va en la isla, así solo late si de verdad se ve
         property int latidoN: 0
         Timer {
-            interval: 5000; repeat: true; running: true; triggeredOnStart: true
-            onTriggered: ctl.run("mkdir -p \"${XDG_CACHE_HOME:-$HOME/.cache}/islaui\" && touch \"${XDG_CACHE_HOME:-$HOME/.cache}/islaui/latido\" # " + Turno.s("main:1942"))
+            interval: 10000; repeat: true; running: true; triggeredOnStart: true
+            onTriggered: ctl.run("f=\"${XDG_CACHE_HOME:-$HOME/.cache}/islaui/latido\"; [ -d \"${f%/*}\" ] || mkdir -p \"${f%/*}\"; touch \"$f\" # " + Turno.s("main:1942"))
         }
 
         readonly property bool hasMedia: root.mediaActive
@@ -2109,7 +2259,7 @@ PlasmoidItem {
         readonly property string mode: root.notifVisible ? "notif" : (hasMedia ? "media" : (job ? "job" : (root.timerText !== "" ? "timer" : "idle")))
         readonly property bool hovered: hh.hovered
         readonly property bool pillHovered: pillHover.hovered
-        readonly property bool popupOpen: root.ccOpen || root.statusMenu !== "" || root.pillPlayerOpen
+        readonly property bool popupOpen: root.ccOpen || root.statusMenu !== "" || root.pillPlayerOpen || root.headsetOpen
         readonly property bool darkTheme: Kirigami.Theme.backgroundColor.hslLightness < 0.5
         // Panel sin fondo: el color (blanco o negro) se elige según la claridad del fondo de pantalla detrás del panel
         property string wpPath: ""
@@ -2278,7 +2428,7 @@ PlasmoidItem {
         property string ccWasPage: ""
         function snap() {
             menuWas = root.statusMenu
-            ccWasPage = (root.ccOpen && ccLoader.item) ? ccLoader.item.page : ""
+            ccWasPage = (root.ccOpen && root.ccItem) ? root.ccItem.page : ""
         }
         function iconX(item) { return item.mapToItem(null, item.width / 2, 0).x + (panelWin ? panelWin.x : 0) }
         // centra una ventana bajo el icono sin salirse de la pantalla
@@ -2299,7 +2449,7 @@ PlasmoidItem {
                 root.statusMenu = ""
                 if (ccWasPage === "main") { root.ccOpen = false; return }
                 root.ccOpen = true
-                if (ccLoader.item) ccLoader.item.page = "main"
+                if (root.ccItem) root.ccItem.page = "main"
                 return
             }
             if (kind === "wifi" || kind === "bt") {
@@ -2307,7 +2457,7 @@ PlasmoidItem {
                 root.statusMenu = ""
                 if (ccWasPage === kind) { root.ccOpen = false; return }
                 root.ccOpen = true
-                if (ccLoader.item) ccLoader.item.page = kind
+                if (root.ccItem) root.ccItem.page = kind
                 return
             }
             root.ccOpen = false
@@ -2571,97 +2721,55 @@ PlasmoidItem {
             }
         }
 
-        // Centro de control: centrado horizontalmente respecto a la ventana del panel
-        PlasmaCore.Dialog {
-            id: ccDialog
-            property bool keep: false
-            visible: root.ccOpen || keep     // sigue visible mientras dura la salida
-            backgroundHints: PlasmaCore.Types.NoBackground   // sin ventana de fondo: solo flotan los controles
-            // Por defecto el marco se dibuja "pegado" al borde inferior (sin borde ni esquinas abajo)
-            location: PlasmaCore.Types.Floating
-            hideOnWindowDeactivate: false
-            onActiveChanged: if (!active && root.ccOpen) root.ccOpen = false
-            onVisibleChanged: if (!visible) root.ccOpen = false
-
-            readonly property var panelWin: compact.panelWin
-            // En modo barra la ventana es más ancha y alta que los controles: ahí va el degradado,
-            // que llega hasta el borde derecho de la pantalla
-            // se ajusta al alto de cada pantalla: cabe entero entre la barra y el dock
-            readonly property real room: compact.Screen.virtualY + compact.Screen.height - y - (root.prefs.dockTamano || 52) - 30
-            readonly property real ccS: panelWin ? Math.max(0.7, Math.min(1, room / dlgRoot.baseH)) : 1
-            readonly property real cw: Math.round(352 * ccS)
-            readonly property real ccX: !panelWin ? 0 : (root.barMode ? compact.popupX(cw) : Math.round(panelWin.x + panelWin.width / 2 - cw / 2))
-            readonly property real padL: root.barMode ? 240 : 0
-            // hasta casi la orilla de abajo, para que el degradado tenga sitio de sobra para desvanecerse
-            readonly property real padB: root.barMode && panelWin && panelWin.screenH ? Math.max(0, panelWin.y + panelWin.screenH - y - dlgRoot.wantedH - 2) : 0
-            readonly property real padR: root.barMode && panelWin ? Math.max(0, panelWin.x + panelWin.width - ccX - cw) : 0
-            x: ccX - padL
-            y: panelWin ? Math.round(panelWin.y + panelWin.height + 2) : 0
-
-            mainItem: Item {
-                id: dlgRoot
-                readonly property real baseH: ccLoader.item ? ccLoader.item.fixedHeight : 734
-                readonly property real wantedH: Math.round(baseH * ccDialog.ccS)
-                readonly property real fullW: ccDialog.padL + ccDialog.cw + ccDialog.padR
-                implicitWidth: fullW
-                implicitHeight: wantedH + ccDialog.padB
-                Layout.minimumWidth: fullW
-                Layout.preferredWidth: fullW
-                Layout.maximumWidth: fullW
-                Layout.minimumHeight: wantedH + ccDialog.padB
-                Layout.preferredHeight: wantedH + ccDialog.padB
-                Layout.maximumHeight: wantedH + ccDialog.padB
-
-                SoftShade {
-                    id: ccShade
-                    visible: root.barMode
-                    anchors.fill: parent
-                    tone: Kirigami.Theme.textColor.hslLightness < 0.5 ? "#ffffff" : "#000000"
-                    readonly property real v: ccLoader.item && ccLoader.item.veil !== undefined ? ccLoader.item.veil : 0
-                    opacity: v
-                    // crece desde arriba a la derecha (donde está el icono), sin despegarse de la orilla
-                    transform: Scale { origin.x: ccShade.width; origin.y: 0; xScale: 0.55 + 0.45 * ccShade.v; yScale: xScale }
-                }
-                // tocar el margen del degradado cierra el centro de control, como tocar fuera
-                MouseArea { width: ccDialog.padL; height: parent.height; onClicked: root.ccOpen = false }
-                MouseArea { x: ccDialog.padL; y: dlgRoot.wantedH; width: ccDialog.cw; height: ccDialog.padB; onClicked: root.ccOpen = false }
-
-                Loader {
-                    id: ccLoader
-                    x: ccDialog.padL
-                    width: 352
-                    height: dlgRoot.baseH
-                    scale: ccDialog.ccS
-                    transformOrigin: Item.TopLeft
-                    readonly property bool appear: root.ccOpen
-                    // cada página anima sus piezas por separado (ver ControlCenter.qml)
-                    Component.onCompleted: setSource("ControlCenter.qml", { "host": root })
-                }
-                Frost {
-                    id: ccFrost
-                    target: ccLoader
-                    running: root.ccOpen || ccDialog.keep
-                    interval: 16
-                }
-                Binding { target: ccLoader.item; property: "frost"; value: ccFrost.ok; when: ccLoader.item !== null }
-                Binding { target: ccLoader.item; property: "originX"; value: (root.menuX - ccDialog.ccX) / ccDialog.ccS; when: ccLoader.item !== null && root.barMode && root.ccOpen }
-                Text {
-                    renderType: root.txtRender
-                    anchors.centerIn: ccLoader
-                    visible: ccLoader.status === Loader.Error
-                    color: Kirigami.Theme.textColor
-                    text: "No se pudo cargar el centro de control"
-                }
-            }
+        // el efecto de KWin que funde el fondo desenfocado del centro de control
+        P5Support.DataSource {
+            engine: "executable"
+            connectedSources: ["sh \"" + root.scriptDir + "/velo.sh\""]
+            onNewData: (source, data) => { disconnectSource(source); console.warn("IslaUI: velo " + (data["stdout"] || "").trim()) }
         }
-
-        Timer { id: ccExit; interval: 240; onTriggered: ccDialog.keep = false }
-        Connections {
-            target: root
-            function onCcOpenChanged() {
-                if (root.ccOpen) { ccExit.stop(); ccDialog.keep = true }
-                else ccExit.restart()
+        // Centro de control a pantalla completa (CcCapa.qml)
+        // o el clásico (CcClasico.qml), según Configuración: solo se carga el elegido
+        readonly property bool ccClasico: root.prefs.ccClasico === true
+        readonly property real pantallaY: Screen.virtualY
+        readonly property real pantallaH: Screen.height
+        onCcClasicoChanged: ponerCentro()
+        Component.onCompleted: ponerCentro()
+        function ponerCentro() {
+            root.ccOpen = false
+            root.ccRelevo = false
+            root.ccListo = false
+            ccCapa.setSource(ccClasico ? "CcClasico.qml" : "CcCapa.qml", { "host": root, "panel": compact })
+        }
+        Loader { id: ccCapa }
+        Binding { target: root; property: "ccItem"; value: ccCapa.item ? ccCapa.item.cc : null }
+        // con el centro abierto, la barra se vuelve a ver encima del desenfoque: una foto de ella, sin su fondo
+        function foto(listo) {
+            if (!root.barMode || !panelWin || width < 1) return
+            var d = Screen.devicePixelRatio
+            compact.grabToImage(listo, Qt.size(Math.round(width * d), Math.round(height * d)))
+        }
+        // desde dónde empieza la parte de estado (clima, iconos y hora), que baja al abrir el centro
+        function estadoX() { return (trayRow.visible && trayRep.count > 0 ? trayRow.x : wxRow.visible ? wxRow.x : iconsRow.x) - 10 }
+        // dónde empieza la hora: el centro no la repite, porque ya tiene su reloj grande
+        function relojX() { return clockItem.x - 12 }
+        // tocar un icono de esa foto hace lo mismo que tocarlo en la barra
+        function toque(x) {
+            for (var n = 0; n < trayRep.count; n++) {
+                var ap = trayRep.itemAt(n)
+                if (ap && Math.abs(x - ap.mapToItem(compact, ap.width / 2, 0).x) <= ap.width / 2 + 8) {
+                    snap(); toggleTray(ap.modelData, ap)
+                    return
+                }
             }
+            var iconos = [["bt", icBt], ["vol", icVol], ["wifi", icWifi], ["wifi", icEth], ["bat", icBat], ["cc", icCc]]
+            for (var i = 0; i < iconos.length; i++) {
+                var it = iconos[i][1]
+                if (it.visible && Math.abs(x - it.mapToItem(compact, it.width / 2, 0).x) <= it.width / 2 + 10) {
+                    snap(); toggleMenu(iconos[i][0], it)
+                    return
+                }
+            }
+            root.ccOpen = false
         }
 
         Frost { id: osdFrost; target: osdDialog.mainItem; running: osdDialog.visible; interval: 16 }
@@ -3128,6 +3236,106 @@ PlasmoidItem {
             }
         }
 
+        property bool headsetKeep: false
+        Timer {
+            id: headsetHide
+            interval: root.rapido ? 200 : 500
+            onTriggered: {
+                compact.headsetKeep = false
+                if (!root.headsetOpen) root.kickPill()
+            }
+        }
+        Connections {
+            target: root
+            function onHeadsetOpenChanged() {
+                if (root.headsetOpen) {
+                    compact.headsetKeep = true
+                    headsetHide.stop()
+                    headsetDialog.place()
+                } else {
+                    headsetHide.restart()
+                }
+            }
+            function onHeadsetNonceChanged() {
+                if (root.headsetOpen) {
+                    headsetDialog.place()
+                    headsetCard.triggerIntro()
+                }
+            }
+        }
+
+        // ===== Conexión/desconexión de audífonos brotando como gota líquida desde la píldora =====
+        PlasmaCore.Dialog {
+            id: headsetDialog
+            type: PlasmaCore.Dialog.Notification
+            flags: Qt.WindowDoesNotAcceptFocus
+            visible: root.headsetOpen || compact.headsetKeep
+            backgroundHints: PlasmaCore.Types.NoBackground
+            location: PlasmaCore.Types.Floating
+            hideOnWindowDeactivate: false
+
+            readonly property var panelWin: compact.panelWin
+            property real attach: 0
+            property real lead: 22
+
+            function place() {
+                var p = compact.panelWin
+                var top = !p ? compact.Screen.virtualY : p.y
+                var pillBottom = top + (pill.height > 0 ? (pill.y + pill.height - 2) : 33)
+                var from = root.barHidden ? top : (root.barMode ? pillBottom : (p ? top + p.height : top))
+                var card = (!p ? top + 70 : (root.barMode ? top + 58 : top + p.height + 20))
+                           + root.islandLift
+                attach = Math.round(from)
+                lead = Math.max(12, Math.round(card - 2 - from))
+            }
+
+            onVisibleChanged: if (visible) place()
+            Component.onCompleted: place()
+
+            x: panelWin ? Math.round(panelWin.x + panelWin.width / 2 - width / 2)
+                        : Math.round(compact.Screen.virtualX + (compact.Screen.width - width) / 2)
+            y: attach
+
+            mainItem: Item {
+                id: headsetRoot
+                readonly property real wantedH: Math.ceil(headsetDialog.lead + 96 + 22)
+                implicitWidth: 384
+                implicitHeight: wantedH
+                Layout.minimumWidth: 384
+                Layout.preferredWidth: 384
+                Layout.maximumWidth: 384
+                Layout.minimumHeight: wantedH
+                Layout.preferredHeight: wantedH
+                Layout.maximumHeight: wantedH
+
+                Frost { id: headsetFrost; target: headsetRoot; running: headsetDialog.visible; interval: 16; eager: true }
+
+                HeadsetIsland {
+                    id: headsetCard
+                    anchors.fill: parent
+                    host: root
+                    open: root.headsetOpen
+                    rapido: root.rapido
+                    frostOk: headsetFrost.ok
+                    lead: headsetDialog.lead
+                    deviceKind: root.headsetKind
+                    eventKind: root.headsetEvent
+                    deviceName: root.headsetName
+                    battery: root.headsetBattery
+                    via: root.headsetVia
+                    txtRender: root.txtRender
+                    onHoveredChanged: {
+                        if (hovered) headsetAutoHide.stop()
+                        else if (root.headsetOpen) headsetAutoHide.restart()
+                    }
+                    onCloseRequested: {
+                        headsetAutoHide.stop()
+                        root.headsetOpen = false
+                    }
+                }
+            }
+        }
+
         // ===== Notificaciones estilo Tahoe: toda la pila vive en UNA sola ventana =====
         // Así las orillas no parpadean al llegar otra y al desplegar las tarjetas salen en cascada
         Loader {
@@ -3147,7 +3355,7 @@ PlasmoidItem {
         // con notificaciones a la vista, el progreso se coloca debajo de ellas
         Binding { target: jobsLoader.item; property: "extraY"; when: jobsLoader.item !== null; value: toasts.count > 0 ? (jobsLoader.item && jobsLoader.item.floating ? 140 : 112) : 0 }
 
-        Connections { target: root; function onIslandLiftChanged() { toastWin.place() } }
+        Connections { target: root; function onIslandLiftChanged() { headsetDialog.place(); toastWin.place() } }
 
         PlasmaCore.Dialog {
             id: toastWin
@@ -3871,7 +4079,7 @@ PlasmoidItem {
                     spacing: 8
                     opacity: wxBox.sec(0.12); transform: Translate { y: -(1 - wxBox.sec(0.12)) * 18 }
                     Repeater {
-                        model: [ { l: "Sensaci\u00f3n", v: root.wxFeels + "\u00b0" }, { l: "Humedad", v: root.wxHum + "%" }, { l: "Viento", v: root.wxWind + " km/h" } ]
+                        model: [ { l: "Sensaci\u00f3n", v: root.wxFeels + "\u00b0" }, { l: "Humedad", v: root.wxHum + "%" }, { l: "Viento", v: root.wxWind + " " + root.wxViento } ]
                         delegate: Rectangle {
                             required property var modelData
                             width: (parent.width - 16) / 3; height: 52; radius: 16
@@ -3935,7 +4143,7 @@ PlasmoidItem {
                                     renderType: root.txtRender
                                     x: 10; anchors.verticalCenter: parent.verticalCenter
                                     width: 90
-                                    text: index === 0 ? "Ma\u00f1ana" : new Date(modelData.date + "T12:00:00").toLocaleDateString(Qt.locale(), "dddd")
+                                    text: index === 0 ? "Ma\u00f1ana" : new Date(modelData.date + "T12:00:00").toLocaleDateString(Qt.locale("es_MX"), "dddd")
                                     color: "white"; font.pixelSize: 14
                                     elide: Text.ElideRight
                                 }
@@ -4083,6 +4291,7 @@ PlasmoidItem {
             y: Math.round((compact.height - height) / 2)
             x: (compact.wxOn ? wxRow.x : iconsRow.x) - 24 - implicitWidth
             Repeater {
+                id: trayRep
                 model: root.barMode ? root.trayItems : []
                 delegate: Item {
                     id: ti
@@ -4123,17 +4332,17 @@ PlasmoidItem {
             readonly property real outX: pill.x + pill.width + 14
             x: root.barMode ? clockItem.x - 24 - implicitWidth : inX + (outX - inX) * compact.detach
 
-            TBt { id: icBt; active: !!(root.ccOpen && ccLoader.item && ccLoader.item.page === "bt"); visible: root.stBtOn; tint: compact.fg; opacity: root.stBtConn ? 1 : 0.75
+            TBt { id: icBt; active: !!(root.ccOpen && root.ccItem && root.ccItem.page === "bt"); visible: root.stBtOn; tint: compact.fg; opacity: root.stBtConn ? 1 : 0.75
                   onPressedDown: compact.snap(); onClicked: compact.toggleMenu("bt", icBt) }
             TVol { id: icVol; active: root.statusMenu === "vol"; level: root.iconVol; muted: root.iconMuted; tint: compact.fg
                    onPressedDown: compact.snap(); onClicked: compact.toggleMenu("vol", icVol) }
-            TWifi { id: icWifi; active: !!(root.ccOpen && ccLoader.item && ccLoader.item.page === "wifi"); visible: root.showWifiIcon; on: root.stWifiOn; level: root.wifiLevel; tint: compact.fg
+            TWifi { id: icWifi; active: !!(root.ccOpen && root.ccItem && root.ccItem.page === "wifi"); visible: root.showWifiIcon; on: root.stWifiOn; level: root.wifiLevel; tint: compact.fg
                     onPressedDown: compact.snap(); onClicked: compact.toggleMenu("wifi", icWifi) }
-            TEthernet { id: icEth; active: !!(root.ccOpen && ccLoader.item && ccLoader.item.page === "wifi"); visible: root.showEthIcon; on: root.stEthConn; tint: compact.fg
+            TEthernet { id: icEth; active: !!(root.ccOpen && root.ccItem && root.ccItem.page === "wifi"); visible: root.showEthIcon; on: root.stEthConn; tint: compact.fg
                         onPressedDown: compact.snap(); onClicked: compact.toggleMenu("wifi", icEth) }
             TBattery { id: icBat; active: root.statusMenu === "bat"; visible: root.stBat >= 0; pct: root.stBat; charging: root.stCharging; tint: compact.fg
                        onPressedDown: compact.snap(); onClicked: compact.toggleMenu("bat", icBat) }
-            TCc { id: icCc; active: !!(root.ccOpen && ccLoader.item && ccLoader.item.page === "main"); tint: compact.fg
+            TCc { id: icCc; active: !!(root.ccOpen && root.ccItem && root.ccItem.page === "main"); tint: compact.fg
                   onPressedDown: compact.snap(); onClicked: compact.toggleMenu("cc", icCc) }
         }
 
@@ -4625,7 +4834,8 @@ PlasmoidItem {
                 PathSvg { path: "M2.22 6.9 A11 11 0 0 1 17.78 6.9" } }
             ShapePath { strokeColor: Qt.alpha(tw.tint, tw.level >= 2 ? 1 : 0.3); strokeWidth: 2.4; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
                 PathSvg { path: "M5.33 10 A6.6 6.6 0 0 1 14.67 10" } }
-            ShapePath { strokeColor: Qt.alpha(tw.tint, tw.on ? 1 : 0.35); strokeWidth: 1.6; fillColor: Qt.alpha(tw.tint, tw.on ? 1 : 0.35); capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+            // el punto solo se enciende con conexión: sin red queda todo atenuado (con el punto sólido parecía señal débil)
+            ShapePath { strokeColor: Qt.alpha(tw.tint, !tw.on ? 0.35 : tw.level > 0 ? 1 : 0.3); strokeWidth: 1.6; fillColor: Qt.alpha(tw.tint, !tw.on ? 0.35 : tw.level > 0 ? 1 : 0.3); capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
                 PathSvg { path: "M10 14.7 L8 12.7 A2.8 2.8 0 0 1 12 12.7 Z" } }
             ShapePath { strokeColor: tw.on ? "transparent" : tw.tint; strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
                 PathSvg { path: "M3 2.5 L17 16" } }

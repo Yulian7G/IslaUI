@@ -76,6 +76,25 @@ Window {
     Shortcut { sequences: [StandardKey.Back]; onActivated: backBtn.clicked() }
     Shortcut { sequences: [StandardKey.Close, StandardKey.Quit]; onActivated: win.dismiss() }
 
+    // ---------- clic derecho ----------
+    MouseArea {
+        anchors.fill: parent; z: 900      // solo el botón derecho: lo demás pasa a la ventana
+        acceptedButtons: Qt.RightButton
+        onClicked: (m) => {
+            var ir = id => ({ t: Pages.titleOf(id)[1], marcado: win.current === id, f: () => win.go(id) })
+            menuIsla.abrir(m.x, m.y, [
+                { t: "Buscar", g: "buscar", c: "#5a6478", f: () => sidebar.focusSearch() },
+                { t: "Temas", g: "paleta", c: "#8a4be8", f: () => win.go("temas") },
+                { t: "Fondo", g: "imagen", c: "#2f7bff", f: () => win.go("fondo") },
+                { t: "Actualizar", g: "actualizar", c: "#2e9d6a", f: () => win.go("islaupdate") }
+            ], [
+                [ir("wifi"), ir("bluetooth"), ir("sonido"), ir("pantalla"), ir("energia")],
+                [ir("islaui"), ir("acerca")]
+            ])
+        }
+    }
+    MenuIsla { id: menuIsla; oscuro: Theme.dark; detras: frame }
+
     // ---------- Marco de vidrio ----------
     Rectangle {
         id: frame
@@ -194,6 +213,11 @@ Window {
             version: win.novedades.version || ""
             cosas: win.novedades.novedades || []
             beta: !!win.novedades.beta
+            onPonerFondo: id => {
+                var p = Backend.run("sh", ["-c", "printf %s \"${XDG_DATA_HOME:-$HOME/.local/share}/wallpapers/$1\"", "sh", id]).trim()
+                Backend.runAsync("plasma-apply-wallpaperimage", [p])
+                if (Sys.cfgRead(["cristalsettingsrc", "General", "lockToo"], true)) Backend.setLockWallpaper(p)
+            }
             onCerrar: {
                 Backend.run("python3", [win.ajustesIsla, "novedades-vistas"])
                 win.novedades = ({})

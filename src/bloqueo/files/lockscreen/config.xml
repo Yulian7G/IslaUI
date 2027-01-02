@@ -15,6 +15,10 @@
       <label>Hide clock when prompt is hidden.</label>
       <default>false</default>
     </entry>
+    <entry name="islaFondo" type="String">
+      <label>Fondo de la pantalla de bloqueo: oscuro, claro o propio.</label>
+      <default>oscuro</default>
+    </entry>
     <entry name="showMediaControls" type="Bool">
       <label>If true, shows any currently playing media along with controls to pause it.</label>
       <default>true</default>

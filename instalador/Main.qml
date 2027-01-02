@@ -20,8 +20,8 @@ Window {
     property string lastLine: ""
     property real progress: 0
     property var warnings: []
-    // el recorrido dura lo que tardan las seis pantallas: se ven todas aunque la instalación acabe antes
-    readonly property int recorrido: features.length * 6000
+    // el recorrido dura lo que tardan las escenas: se ven todas aunque la instalación acabe antes
+    readonly property int recorrido: features.length * 5000
     property real tour: 1
     property bool waiting: false         // todo instalado, falta terminar el recorrido
     NumberAnimation {
@@ -47,25 +47,22 @@ Window {
     // lo experimental (el bloqueo) viene sin marcar: lo activa quien quiera probarlo
     function preguntar() { antes = page; page = 5 }
     property int back: 1                 // a dónde vuelve «Atrás» desde las opciones
+    // solo lo nuevo: [color, título, texto, escena del carrusel]
     readonly property var features: [
-        ["#0a84ff", "Dynamic Island", "Música, avisos y copias de archivos en una píldora viva. Ves lo que pasa sin abrir ventanas."],
-        ["#30d158", "Centro de control", "Wi‑Fi, Bluetooth, brillo, volumen y batería a un clic, sin entrar en Preferencias."],
-        ["#bf5af2", "Dock propio", "Rebote, ampliación, papelera y arrastrar para ordenar. Las ventanas se minimizan a su icono."],
-        ["#ffd60a", "Faro, el buscador de Isla", "Teclea en el escritorio o pulsa Alt+Espacio: apps por categorías y búsqueda, en lugar de KRunner."],
-        ["#0a84ff", "IslaDrop", "Envía fotos y archivos a tu teléfono: suéltalos sobre la píldora o ábrelo en el Centro de control."],
-        ["#64d2ff", "Widgets de Isla", "Reloj, clima, batería, música y fotos en tu escritorio. Ponlos y muévelos desde la app «Widgets»."],
-        ["#30d158", "IslaStage", "La app que usas al centro y las demás a un lado, en miniatura. Actívalo en el Centro de control, con su icono."],
-        ["#5e5ce6", "Asistente (Beta)", "Escríbele y te contesta en voz alta: hora, clima, apps y música. La IA, solo si la pides."],
-        ["#64d2ff", "Cristal líquido", "Un mismo material en barra, menús y ventanas: se ve coherente, no a parches."],
-        ["#ff9f0a", "Aplicaciones a juego", "Semáforo a la izquierda, controles redondeados e iconos nuevos en KDE, GTK y Chrome."],
-        ["#ffd60a", "Y además", "Temporizadores, portapapeles, fotos, editor y esquinas activas."],
-        ["#ff375f", "Identidad propia", "Logo, pantalla de arranque y «Acerca de» de IslaUI. Sin temas de terceros."]
+        ["#8a7cff", "Cambio de cara", "Nuevo logo, iconos de cristal, otra pantalla de inicio y sonidos propios.", "cara"],
+        ["#0a84ff", "Centro de control nuevo", "Ocupa toda la pantalla: tus avisos a la izquierda, widgets en medio y los controles a la derecha.", "centro"],
+        ["#30d158", "Más cosas a la mano", "Wi‑Fi, Bluetooth, el volumen de cada app, luz nocturna, grabar la pantalla y compartir internet.", "dentro"],
+        ["#bf5af2", "Widgets que se apilan", "Acomódalos donde quieras. Si sueltas uno encima de otro, se hace una pila.", "widgets"],
+        ["#ff375f", "IslaStage con varias ventanas", "Marca la casilla de una ventana y la dejas a un lado de la que estás usando.", "stage"],
+        ["#ff9f0a", "Reloj", "Alarmas, cronómetro, reloj mundial y temporizadores que ves en la isla.", "reloj"],
+        ["#30d158", "Avisos de dispositivos", "Conectas los audífonos, un control o el celular y la isla te dice cuánta pila les queda.", "avisos"],
+        ["#64d2ff", "Fondos nuevos", "Fondos en 4K, uno con el mar en movimiento y un selector más cómodo.", "fondos"]
     ]
     // marca las opciones: al actualizar no se toca la colocación de la barra ni del panel
     function choose(update) {
         for (var i = 0; i < options.count; i++) {
             var k = options.get(i).key
-            options.setProperty(i, "on", k !== "bloqueo" && !(update && (k === "barra" || k === "panel")))
+            options.setProperty(i, "on", k !== "bloqueo" && (k !== "voz" || motor.tieneVoz) && !(update && (k === "barra" || k === "panel")))
         }
     }
 
@@ -104,7 +101,7 @@ Window {
             win.failed = code !== 0
             win.tuberia = ""; campo.text = ""
             if (!win.failed) { win.progress = 1; win.installed = !win.removing }
-            if (!win.failed && tourAnim.running) { win.waiting = true; win.stepText = "Dando los últimos toques…"; return }
+            if (!win.failed && tourAnim.running) { win.waiting = true; win.stepText = "Ya casi…"; return }
             tourAnim.stop()
             win.page = 4
         }
@@ -112,15 +109,16 @@ Window {
 
     ListModel {
         id: options
-        ListElement { key: "isla"; name: "Dynamic Island"; desc: "Barra superior, dock, centro de control, avisos y asistente (Beta)"; on: true }
+        ListElement { key: "isla"; name: "Dynamic Island"; desc: "La barra de arriba, el dock, el centro de control y el asistente (beta)"; on: true }
+        ListElement { key: "voz"; name: "Voz natural del asistente"; desc: "Se descarga de PyPI y Hugging Face y ocupa unos 400 MB. Sin ella usa la voz del sistema"; on: false }
         ListElement { key: "apps"; name: "Aplicaciones de Isla"; desc: "Configuración, Archivos y Terminal, ancladas al dock"; on: true }
-        ListElement { key: "desenfoque"; name: "Desenfoque de cristal"; desc: "El fondo se ve difuminado tras la barra y los menús"; on: true }
-        ListElement { key: "tema"; name: "Tema Isla en las aplicaciones"; desc: "Ventanas, semáforo, controles e iconos. Pide contraseña"; on: true }
-        ListElement { key: "bloqueo"; name: "Bloqueo y apagado (experimental)"; desc: "Pantalla de bloqueo de cristal. Probada en pocos equipos"; on: false }
+        ListElement { key: "desenfoque"; name: "Desenfoque de cristal"; desc: "Lo que hay detrás de la barra y los menús se ve borroso"; on: true }
+        ListElement { key: "tema"; name: "Tema Isla en las aplicaciones"; desc: "Cambia ventanas, botones e iconos. Pide tu contraseña"; on: true }
+        ListElement { key: "bloqueo"; name: "Bloqueo y apagado (experimental)"; desc: "Otra pantalla de bloqueo. La hemos probado en pocos equipos"; on: false }
         ListElement { key: "marca"; name: "Marca IslaUI"; desc: "Logo, «Acerca de» y pantalla de arranque animada"; on: true }
         ListElement { key: "chrome"; name: "Google Chrome con semáforo"; desc: "Cierra Chrome antes de instalar"; on: true }
-        ListElement { key: "barra"; name: "Colocar la barra y el dock"; desc: "Añade Dynamic Island a tu escritorio"; on: true }
-        ListElement { key: "panel"; name: "Retirar el panel de Plasma"; desc: "Evita barras duplicadas. Se guarda una copia"; on: true }
+        ListElement { key: "barra"; name: "Colocar la barra y el dock"; desc: "Pone la barra y el dock en tu escritorio"; on: true }
+        ListElement { key: "panel"; name: "Retirar el panel de Plasma"; desc: "Para que no queden dos barras. Guardo una copia"; on: true }
     }
 
     component Btn: Rectangle {
@@ -134,6 +132,17 @@ Window {
         scale: ma.pressed ? 0.95 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
         Behavior on color { ColorAnimation { duration: 140 } }
+        Item {
+            anchors.fill: parent; anchors.leftMargin: parent.radius; anchors.rightMargin: parent.radius; clip: true; visible: b.primary
+            Rectangle {
+                width: 34; height: parent.height * 2.4; y: -parent.height * 0.7; rotation: 22; color: "white"; opacity: 0.18
+                SequentialAnimation on x {
+                    running: b.primary && b.visible; loops: Animation.Infinite
+                    NumberAnimation { from: -60; to: b.width; duration: 900; easing.type: Easing.InOutSine }
+                    PauseAnimation { duration: 2200 }
+                }
+            }
+        }
         Text { id: label; anchors.centerIn: parent; text: b.text; color: "white"; font.pixelSize: 14; font.weight: Font.DemiBold }
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
     }
@@ -142,6 +151,8 @@ Window {
         property int n: 0
         anchors.fill: parent
         visible: opacity > 0.01
+        scale: win.page === n ? 1 : 0.96
+        Behavior on scale { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
         opacity: win.page === n ? 1 : 0
         enabled: win.page === n
         transform: Translate {
@@ -151,19 +162,9 @@ Window {
         Behavior on opacity { NumberAnimation { duration: 260 } }
     }
 
-    Rectangle {
+    Item {
         anchors.fill: parent
-        radius: 28
-        color: Qt.rgba(0.118, 0.118, 0.118, 0.80)
-        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.20)
-        // reflejo de la parte superior
-        Rectangle {
-            x: 1; y: 1; width: parent.width - 2; height: 160; radius: 27
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.09) }
-                GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
-            }
-        }
+        Fondo { anchors.fill: parent; calma: win.page === 0 ? 0 : 1 }
         MouseArea { anchors.fill: parent; onPressed: win.startSystemMove() }
 
         Row {
@@ -184,68 +185,115 @@ Window {
 
             // 0 · bienvenida
             Page {
+                id: portada
                 n: 0
-                Column {
-                    anchors.centerIn: parent; spacing: 14
-                    Image { source: "islaui.svg"; sourceSize: Qt.size(300, 300); width: 150; height: 150; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: "IslaUI"; color: win.ink; font.pixelSize: 46; font.weight: Font.Bold; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: "Tu escritorio Plasma, de cristal líquido"; color: win.soft; font.pixelSize: 17; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: "Basada en " + motor.distro + " y KDE Plasma · Creado por Julian G"; color: "#8fc4ff"; font.pixelSize: 14; font.weight: Font.DemiBold; anchors.horizontalCenter: parent.horizontalCenter }
-                    Item { width: 1; height: 14 }
-                    Text {
-                        visible: win.installed; anchors.horizontalCenter: parent.horizontalCenter
-                        text: "✓  IslaUI ya está instalada"; color: "#30d158"; font.pixelSize: 14; font.weight: Font.DemiBold
+                // cada cosa llega en su turno
+                component Llega: Item {
+                    id: ll
+                    default property alias dentro: caja.data
+                    property int turno: 0
+                    property real v: 0
+                    width: caja.childrenRect.width; height: caja.childrenRect.height
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    opacity: Math.min(1, v)
+                    transform: Translate { y: (1 - ll.v) * 26 }
+                    SequentialAnimation on v {
+                        PauseAnimation { duration: 250 + ll.turno * 150 }
+                        NumberAnimation { to: 1; duration: 620; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
                     }
-                    Btn {
-                        visible: !win.installed; text: "Instalar"; primary: true; anchors.horizontalCenter: parent.horizontalCenter
-                        onClicked: { win.choose(false); win.back = 1; win.page = 1 }
-                    }
-                    Row {
-                        visible: win.installed && !confirm.visible; spacing: 12; anchors.horizontalCenter: parent.horizontalCenter
-                        Btn { text: "Desinstalar"; onClicked: confirm.visible = true }
-                        Btn { text: "Actualizar"; primary: true; onClicked: { win.choose(true); win.back = 0; win.page = 2 } }
-                    }
-                    Row {
-                        id: confirm
-                        visible: false; spacing: 10; anchors.horizontalCenter: parent.horizontalCenter
-                        Btn { text: "Sí, devolver todo como estaba"; onClicked: { confirm.visible = false; win.removing = true; win.start(["desinstalar"]) } }
-                        Btn { text: "No"; onClicked: confirm.visible = false }
-                    }
+                    Item { id: caja; width: childrenRect.width; height: childrenRect.height }
                 }
-            }
-
-            // 1 · novedades
-            Page {
-                n: 1
-                Title { text: "Qué trae IslaUI" }
-                Grid {
-                    y: 56; columns: 6; spacing: 10
-                    Repeater {
-                        model: win.features
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: (868 - 50) / 6; height: 206; radius: 20
-                            color: Qt.rgba(1, 1, 1, 0.07); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.10)
-                            Rectangle {
-                                visible: modelData[3] === true
-                                anchors.right: parent.right; anchors.rightMargin: 10; y: 12
-                                width: 46; height: 18; radius: 9; color: win.accent
-                                Text { anchors.centerIn: parent; text: "Nuevo"; color: "white"; font.pixelSize: 10; font.weight: Font.DemiBold }
+                Column {
+                    anchors.centerIn: parent; anchors.verticalCenterOffset: -12; spacing: 12
+                    Llega {
+                        Item {
+                            id: flota
+                            width: 190; height: 190
+                            Repeater {          // ondas que salen del logo
+                                model: 3
+                                Rectangle {
+                                    id: onda
+                                    required property int index
+                                    anchors.centerIn: parent; width: 176; height: 176; radius: 42
+                                    color: "transparent"; border.width: 2; border.color: "#b9a8ff"; opacity: 0
+                                    SequentialAnimation {
+                                        running: win.page === 0; loops: Animation.Infinite
+                                        PauseAnimation { duration: onda.index * 900 }
+                                        ParallelAnimation {
+                                            NumberAnimation { target: onda; property: "scale"; from: 0.96; to: 1.22; duration: 2700; easing.type: Easing.OutCubic }
+                                            NumberAnimation { target: onda; property: "opacity"; from: 0.55; to: 0; duration: 2700 }
+                                        }
+                                        PauseAnimation { duration: (2 - onda.index) * 900 }
+                                    }
+                                }
                             }
-                            Column {
-                                x: 14; y: 16; width: parent.width - 28; spacing: 8
-                                Rectangle { width: 36; height: 10; radius: 5; color: modelData[0] }
-                                Text { width: parent.width; text: modelData[1]; color: win.ink; font.pixelSize: 14; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
-                                Text { width: parent.width; text: modelData[2]; color: win.soft; font.pixelSize: 12; wrapMode: Text.WordWrap; lineHeight: 1.1 }
+                            Image {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                source: "logo.png"; mipmap: true; sourceSize: Qt.size(384, 384); width: 176; height: 176
+                                SequentialAnimation on y {
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 10; to: 0; duration: 2200; easing.type: Easing.InOutSine }
+                                    NumberAnimation { to: 10; duration: 2200; easing.type: Easing.InOutSine }
+                                }
+                            }
+                        }
+                    }
+                    Llega { turno: 1; Image { source: "nombre.png"; width: 220; height: 109; mipmap: true } }
+                    Llega { turno: 2; Text { text: "Transforma tu aburrido escritorio"; color: "#e4e1fa"; font.pixelSize: 18 } }
+                    Llega {
+                        turno: 3
+                        Text {
+                            text: (motor.version ? "Versión " + motor.version + " · " : "") + "Basada en " + motor.distro + " y KDE Plasma · Hecha por Julian G"
+                            color: "#a9d2ff"; font.pixelSize: 13; font.weight: Font.DemiBold
+                        }
+                    }
+                    Item { width: 1; height: 6 }
+                    Llega {
+                        turno: 4
+                        Column {
+                            spacing: 12
+                            Text {
+                                visible: win.installed; anchors.horizontalCenter: parent.horizontalCenter
+                                text: "✓  Ya tienes IslaUI"; color: "#5ee07e"; font.pixelSize: 14; font.weight: Font.DemiBold
+                            }
+                            Btn {
+                                visible: !win.installed; text: "Instalar"; primary: true; anchors.horizontalCenter: parent.horizontalCenter
+                                width: 220; height: 46; radius: 23
+                                onClicked: { win.choose(false); win.back = 1; win.page = 1 }
+                            }
+                            Row {
+                                visible: win.installed && !confirm.visible; spacing: 12; anchors.horizontalCenter: parent.horizontalCenter
+                                Btn { text: "Desinstalar"; onClicked: confirm.visible = true }
+                                Btn { text: "Lo nuevo"; onClicked: { win.choose(true); win.back = 0; win.page = 1 } }
+                                Btn { text: "Actualizar"; primary: true; onClicked: { win.choose(true); win.back = 0; win.page = 2 } }
+                            }
+                            Row {
+                                id: confirm
+                                visible: false; spacing: 10; anchors.horizontalCenter: parent.horizontalCenter
+                                Btn { text: "Sí, dejar todo como antes"; onClicked: { confirm.visible = false; win.removing = true; win.start(["desinstalar"]) } }
+                                Btn { text: "No"; onClicked: confirm.visible = false }
                             }
                         }
                     }
                 }
+            }
+
+            // 1 · lo nuevo
+            Page {
+                n: 1
+                Title { text: "Qué hay de nuevo" }
+                Carrusel {
+                    id: muestra
+                    y: 50; width: parent.width; height: 374
+                    novedades: win.features
+                    activo: win.page === 1
+                    visible: win.page === 1 || parent.opacity > 0.01
+                }
                 Btn { anchors.left: parent.left; anchors.bottom: parent.bottom; text: "Atrás"; onClicked: win.page = 0 }
                 Row {
                     anchors.right: parent.right; anchors.bottom: parent.bottom; spacing: 12
-                    Btn { text: "Elegir qué instalar"; onClicked: { win.back = 1; win.page = 2 } }
-                    Btn { text: "Instalar todo"; primary: true; onClicked: { win.choose(false); win.preguntar() } }
+                    Btn { text: "Elegir qué instalar"; onClicked: { if (!win.installed) win.back = 1; win.page = 2 } }
+                    Btn { text: win.installed ? "Actualizar todo" : "Instalar todo"; primary: true; onClicked: { win.choose(win.installed); win.preguntar() } }
                 }
             }
 
@@ -265,8 +313,14 @@ Window {
                             required property int index
                             readonly property bool usable: key !== "chrome" || motor.hayChrome
                             readonly property bool active: on && usable
-                            width: parent.width; height: 43; radius: 14
-                            color: Qt.rgba(1, 1, 1, 0.07); opacity: usable ? 1 : 0.45
+                            id: fila
+                            width: parent.width; height: 42; radius: 14
+                            color: Qt.rgba(1, 1, 1, sobre.containsMouse ? 0.13 : 0.08)
+                            Behavior on color { ColorAnimation { duration: 140 } }
+                            property real v: win.page === 2 ? 1 : 0
+                            Behavior on v { SequentialAnimation { PauseAnimation { duration: fila.index * 35 } NumberAnimation { duration: 380; easing.type: Easing.OutCubic } } }
+                            opacity: v * (usable ? 1 : 0.45)
+                            transform: Translate { x: (1 - fila.v) * 40 }
                             Column {
                                 x: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 2
                                 Text { text: name; color: win.ink; font.pixelSize: 14; font.weight: Font.DemiBold }
@@ -284,6 +338,8 @@ Window {
                                 }
                             }
                             MouseArea {
+                                id: sobre
+                                hoverEnabled: true
                                 anchors.fill: parent; enabled: usable; cursorShape: Qt.PointingHandCursor
                                 onClicked: { options.setProperty(index, "on", !on) }
                             }
@@ -294,7 +350,7 @@ Window {
                     anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 6
                     width: 560; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                     color: win.soft; font.pixelSize: 11
-                    text: "Para " + motor.sistema + ".\nClima: usa servicios en línea y envía las redes Wi‑Fi cercanas para ubicarte."
+                    text: "Para " + motor.sistema + ".\nPara el clima se consulta internet y se envían las redes Wi‑Fi cercanas, así sabe dónde estás."
                 }
                 Btn { anchors.left: parent.left; anchors.bottom: parent.bottom; text: "Atrás"; onClicked: win.page = win.back }
                 Btn { anchors.right: parent.right; anchors.bottom: parent.bottom; text: win.installed ? "Actualizar" : "Instalar"; primary: true; onClicked: win.preguntar() }
@@ -303,7 +359,7 @@ Window {
             // 5 · rendimiento: se recomienda según el equipo
             Page {
                 n: 5
-                Title { text: "Ajustado a tu equipo" }
+                Title { text: "¿Qué tan potente es tu equipo?" }
                 Text {
                     y: 46; anchors.horizontalCenter: parent.horizontalCenter; color: win.soft; font.pixelSize: 14
                     text: [win.equipo.cpu, win.equipo.hilos ? win.equipo.hilos + " hilos" : "", win.equipo.ram ? win.equipo.ram + " GB de memoria" : ""].filter(Boolean).join(" · ")
@@ -311,12 +367,17 @@ Window {
                 Row {
                     y: 112; anchors.horizontalCenter: parent.horizontalCenter; spacing: 16
                     Repeater {
-                        model: [["completo", "Completo", "#0a84ff", "Todos los efectos: cristal intenso, animaciones normales y colores en movimiento."],
-                                ["equilibrado", "Equilibrado", "#30d158", "Se ve igual, pero la barra trabaja menos en segundo plano y la Terminal deja quietos sus colores."],
-                                ["ligero", "Ligero", "#ff9f0a", "Además, sin desenfoque y animaciones más rápidas. Para equipos modestos."]]
+                        model: [["completo", "Completo", "#0a84ff", "Con todo: cristal, animaciones y colores en movimiento."],
+                                ["equilibrado", "Equilibrado", "#30d158", "Se ve igual, pero gasta menos: la Terminal deja sus colores quietos."],
+                                ["ligero", "Ligero", "#ff9f0a", "Sin desenfoque y con animaciones más cortas. Para compus modestas."]]
                         delegate: Rectangle {
                             id: opcion
                             required property var modelData
+                            required property int index
+                            property real v: win.page === 5 ? 1 : 0
+                            Behavior on v { SequentialAnimation { PauseAnimation { duration: opcion.index * 110 } NumberAnimation { duration: 460; easing.type: Easing.OutBack } } }
+                            opacity: Math.min(1, v)
+                            transform: Translate { y: (1 - opcion.v) * 40 }
                             readonly property bool elegido: win.perfil === modelData[0]
                             width: 270; height: 230; radius: 24
                             color: Qt.rgba(1, 1, 1, elegido ? 0.14 : (encima.containsMouse ? 0.10 : 0.06))
@@ -343,11 +404,11 @@ Window {
                 Text {   // que se sepa antes de instalar
                     visible: win.equipo.recomendado === "ligero"
                     y: 354; anchors.horizontalCenter: parent.horizontalCenter; color: "#ff9f0a"; font.pixelSize: 13; font.weight: Font.DemiBold
-                    text: "Tu equipo es modesto: IslaUI funciona, pero no vas a tener una experiencia del todo fluida."
+                    text: "Tu equipo es modesto. IslaUI va a funcionar, pero puede que a ratos se trabe."
                 }
                 Text {
                     y: 382; anchors.horizontalCenter: parent.horizontalCenter; color: win.soft; font.pixelSize: 12
-                    text: (win.perfil ? "" : "Se conserva tu configuración personalizada. ") + "Puedes cambiarlo cuando quieras en Configuración de Isla → IslaUI → Rendimiento."
+                    text: (win.perfil ? "" : "Dejo tus ajustes como los tienes. ") + "Lo cambias cuando quieras en Configuración de Isla → IslaUI → Rendimiento."
                 }
                 Btn { anchors.left: parent.left; anchors.bottom: parent.bottom; text: "Atrás"; onClicked: win.page = win.antes }
                 Btn { anchors.right: parent.right; anchors.bottom: parent.bottom; text: win.installed ? "Actualizar" : "Instalar"; primary: true; onClicked: win.install() }
@@ -359,14 +420,14 @@ Window {
                 Title { text: win.removing ? "Desinstalando…" : win.actualizando ? "Actualizando IslaUI…" : "Instalando IslaUI…" }
                 Carrusel {
                     id: carrusel
-                    y: 48; width: parent.width; height: 390
+                    y: 46; width: parent.width; height: 374
                     novedades: win.features
                     activo: win.page === 3 && !win.removing
                     visible: !win.removing
                 }
                 Image {
                     visible: win.removing; anchors.centerIn: parent
-                    source: "islaui.svg"; sourceSize: Qt.size(192, 192); width: 96; height: 96
+                    source: "logo.png"; sourceSize: Qt.size(192, 192); width: 96; height: 96
                 }
                 // contraseña: ocupa el sitio del avance, sin tapar las novedades
                 Rectangle {
@@ -375,7 +436,7 @@ Window {
                     color: Qt.rgba(1, 1, 1, 0.08); border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
                     Text {
                         x: 22; y: 16
-                        text: win.intentos > 1 ? "Contraseña incorrecta. Inténtalo otra vez" : "Escribe tu contraseña para instalar en el sistema"
+                        text: win.intentos > 1 ? "Contraseña incorrecta. Inténtalo otra vez" : "Pon tu contraseña para seguir"
                         color: win.intentos > 1 ? "#ff9f0a" : win.ink; font.pixelSize: 14; font.weight: Font.DemiBold
                     }
                     Rectangle {
@@ -433,15 +494,32 @@ Window {
                 Column {
                     anchors.centerIn: parent; spacing: 18; width: 620
                     Rectangle {
+                        id: sello
                         width: 84; height: 84; radius: 42; anchors.horizontalCenter: parent.horizontalCenter
                         color: win.failed ? "#ff453a" : "#30d158"
+                        scale: win.page === 4 ? 1 : 0.2
+                        Behavior on scale { NumberAnimation { duration: 700; easing.type: Easing.OutElastic } }
+                        Repeater {
+                            model: 14
+                            Rectangle {
+                                id: burbuja
+                                required property int index
+                                property real v: 0
+                                readonly property real a: index * Math.PI * 2 / 14
+                                width: 7 + index % 3 * 3; height: width; radius: width / 2
+                                color: ["#64d2ff", "#bf5af2", "#ffd60a", "#ff375f"][index % 4]
+                                x: 42 - width / 2 + Math.cos(a) * (44 + 120 * v); y: 42 - height / 2 + Math.sin(a) * (44 + 70 * v)
+                                opacity: 1 - v; visible: v > 0 && !win.failed
+                                NumberAnimation on v { running: win.page === 4 && !win.failed && !win.removing; from: 0; to: 1; duration: 1300 + burbuja.index * 40; easing.type: Easing.OutCubic }
+                            }
+                        }
                         Text { anchors.centerIn: parent; text: win.failed ? "!" : "✓"; color: "white"; font.pixelSize: 44; font.bold: true }
                     }
-                    Title { text: win.failed ? "Algo no salió bien" : (win.removing ? "IslaUI se ha quitado" : "¡IslaUI está lista!") }
+                    Title { text: win.failed ? "Algo falló" : (win.removing ? "Listo, quité IslaUI" : "¡Listo! Ya quedó") }
                     Text {
                         width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: win.soft; font.pixelSize: 14
                         text: win.failed ? (win.error || win.lastLine) + "\nEl detalle está en ~/islaui-instalador.log"
-                                         : "Cierra sesión y vuelve a entrar para que todo tome el cambio." + (win.warnings.length ? "\n\n" + win.warnings.join("\n") : "")
+                                         : "Cierra sesión y vuelve a entrar para ver todos los cambios." + (win.warnings.length ? "\n\n" + win.warnings.join("\n") : "")
                     }
                     Row {
                         anchors.horizontalCenter: parent.horizontalCenter; spacing: 12

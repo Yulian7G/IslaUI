@@ -53,15 +53,15 @@ elif command -v zypper >/dev/null; then
 else
     salir "No reconozco el gestor de paquetes de $PRETTY_NAME. IslaUI admite dnf, apt, pacman y zypper."
 fi
-faltan=""
-for p in $deps; do tengo "$p" || faltan="$faltan $p"; done
-if [ -n "$faltan" ]; then
-    if command -v kdialog >/dev/null; then
-        kdialog --title IslaUI --yesno "Antes de empezar, IslaUI necesita instalar estos paquetes:\n\n$faltan\n\n¿Continuar?" || { [ "$modo" != --silencioso ] || salir "Se canceló: faltan paquetes por instalar."; exit 0; }
-        eval "pkexec $poner $faltan" || salir "No se pudieron instalar los paquetes."
-    else
-        echo "Instalando:$faltan"; eval "sudo $poner $faltan" || salir "No se pudieron instalar los paquetes."
-    fi
+# el menú del escritorio es un extra: si su paquete no está, todo lo demás se instala igual
+if command -v dnf >/dev/null; then extra="libplasma-devel extra-cmake-modules"
+elif command -v apt-get >/dev/null; then extra="libplasma-dev extra-cmake-modules"
+elif command -v pacman >/dev/null; then extra="libplasma extra-cmake-modules"
+else extra="libplasma6-devel kf6-extra-cmake-modules"; fi
+faltan_extra=""
+for p in $extra; do tengo "$p" || faltan_extra="$faltan_extra $p"; done
+if [ -n "$faltan_extra" ]; then
+    if command -v kdialog >/dev/null; then eval "pkexec $poner $faltan_extra" || true; else eval "sudo $poner $faltan_extra" || true; fi
 fi
 
 dir="${XDG_DATA_HOME:-$HOME/.local/share}/islaui-instalador"
@@ -69,6 +69,8 @@ rm -rf "${dir:?}"; mkdir -p "$dir"
 tail -n +"$(awk '/^__CARGA__$/{print NR+1; exit}' "$0")" "$0" | tar xz -C "$dir"
 partes_puestas() {
     datos="${XDG_DATA_HOME:-$HOME/.local/share}"; conf="${XDG_CONFIG_HOME:-$HOME/.config}"
+    # hasta la 1.6 la voz venía con la isla, sin apuntarse aparte: quien la tiene la conserva
+    [ ! -d "$datos/islaui/voz/habla" ] || grep -qsx voz "$datos/islaui/partes" || printf 'voz '
     if [ -s "$datos/islaui/partes" ]; then
         tr '\n' ' ' < "$datos/islaui/partes"
     else
@@ -92,7 +94,7 @@ cp "$build/islaui-setup" "$dir/"; rm -rf "${build:?}"
 # Wayland saca el icono de la ventana de un .desktop con el mismo nombre que la aplicación
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"; mkdir -p "$apps"
 printf '[Desktop Entry]\nType=Application\nName=Instalador de IslaUI\nIcon=%s\nExec="%s" "%s"\nNoDisplay=true\n' \
-    "$dir/instalador/islaui.svg" "$dir/islaui-setup" "$dir" > "$apps/org.islaui.instalador.desktop"
+    "$dir/instalador/logo.png" "$dir/islaui-setup" "$dir" > "$apps/org.islaui.instalador.desktop"
 command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
 if [ "$modo" = --actualizar ]; then
     ISLAUI_ACTUALIZAR=$(partes_puestas); export ISLAUI_ACTUALIZAR

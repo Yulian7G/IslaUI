@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Window
 import Cristal
 
-// Bienvenida tras actualizar: la píldora presenta la versión y luego, una página por novedad.
+// Bienvenida tras actualizar: la versión en cristal sobre el agua y luego, una página por novedad.
 Rectangle {
     id: w
     property string version: ""
@@ -30,6 +30,8 @@ Rectangle {
     readonly property var resto: cosas.filter((c, i) => !conPagina(c, i))
     readonly property int paginas: 1 + destacadas.length + (resto.length ? 1 : 0)
     property int pagina: 0
+    property bool fondoPuesto: false
+    signal ponerFondo(string id)
 
     Item {
         id: escena
@@ -86,12 +88,10 @@ Rectangle {
             }
         }
 
-        GButton {
+        BotonIsla {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 676
-            width: 300; implicitHeight: 50
-            primary: true
-            contentItem: Label { text: parent.text; color: "white"; font.pixelSize: 16; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            y: 678
+            width: 300; height: 48
             text: w.pagina === w.paginas - 1 ? "Empezar" : "Continuar"
             onClicked: { if (w.pagina === w.paginas - 1) w.cerrar(); else w.pagina++ }
         }
@@ -100,24 +100,20 @@ Rectangle {
     Component {
         id: inicio
         Item {
-            Pildora {
+            Marea {
                 anchors.horizontalCenter: parent.horizontalCenter
-                ancho: 500; alto: 124
-                Column {
-                    anchors.centerIn: parent
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: "Hola, te presento"; color: Theme.sub; font.pixelSize: 15 }
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: "IslaUI"; color: Theme.text; font.pixelSize: 42; font.weight: Font.ExtraBold }
-                }
+                y: 6; width: 640; height: width / 2
+                version: w.version
             }
-            NumeroVersion {
+            TextoCristal {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 112; tam: 280
-                texto: w.version
+                y: 340
+                texto: "Bienvenido a IslaUI"; tam: 38
             }
             Rectangle {   // que no quede duda: es una beta
                 visible: w.beta
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 434
+                y: 442
                 width: sello.implicitWidth + 32; height: 34; radius: 17
                 color: "#33ff9f0a"; border.color: "#99ff9f0a"
                 Label { id: sello; anchors.centerIn: parent; text: "Estás en una versión BETA"; color: Theme.dark ? "#ffb340" : "#8a5300"; font.pixelSize: 14; font.weight: Font.Bold }
@@ -130,7 +126,7 @@ Rectangle {
             Label {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 492
-                text: w.beta ? "¿Algo falla? Repórtalo desde IslaUI → Sistema." : "Más fluida, más bonita, más tuya."
+                text: w.beta ? "¿Algo falla? Repórtalo desde IslaUI → Sistema." : "Nuevo logo, dock animado y más."
                 color: Theme.sub; font.pixelSize: 18
             }
         }
@@ -151,6 +147,14 @@ Rectangle {
                 y: 372; width: 620; spacing: 12
                 Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: hojaNovedad.cosa.titulo || ""; color: Theme.text; font.pixelSize: 32; font.weight: Font.ExtraBold }
                 Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; text: hojaNovedad.cosa.texto || ""; color: Theme.sub; font.pixelSize: 17; lineHeight: 1.2 }
+                // nada cambia solo: el fondo nuevo se pone si lo pides
+                GButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !!hojaNovedad.cosa.fondo
+                    text: w.fondoPuesto ? "Fondo puesto ✓" : "Poner este fondo"
+                    enabled: !w.fondoPuesto
+                    onClicked: { w.ponerFondo(hojaNovedad.cosa.fondo); w.fondoPuesto = true }
+                }
             }
         }
     }

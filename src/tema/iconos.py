@@ -1,8 +1,26 @@
 import os
 base=os.path.join(os.path.dirname(os.path.abspath(__file__)),'iconos')
-def put(sub,name,body,view=64,defs=''):
+def put(sub,name,body,view=64,defs='',caja=None):
     d=os.path.join(base,sub); os.makedirs(d,exist_ok=True)
-    open(os.path.join(d,name+'.svg'),'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view} {view}" width="{view}" height="{view}">{defs}{body}</svg>\n')
+    open(os.path.join(d,name+'.svg'),'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{caja or f'0 0 {view} {view}'}" width="{view}" height="{view}">{defs}{body}</svg>\n')
+# la forma de los iconos de Apple (esquina continua) y el filo de luz, iguales para todos
+def forma(x,y,w):
+    r=0.28*w
+    a,b,c,d,e,f,g=(k*r for k in (1.52866495,1.08849296,0.86840694,0.63149379,0.07491139,0.37282383,0.16905956))
+    X,Y=x+w,y+w
+    n=lambda *v:" ".join("%.3f"%i for i in v)
+    return ("M"+n(x+a,y)+"L"+n(X-a,y)+"C"+n(X-b,y,X-c,y,X-d,y+e)+"C"+n(X-f,y+g,X-g,y+f,X-e,y+d)+"C"+n(X,y+c,X,y+b,X,y+a)
+        +"L"+n(X,Y-a)+"C"+n(X,Y-b,X,Y-c,X-e,Y-d)+"C"+n(X-g,Y-f,X-f,Y-g,X-d,Y-e)+"C"+n(X-c,Y,X-b,Y,X-a,Y)
+        +"L"+n(x+a,Y)+"C"+n(x+b,Y,x+c,Y,x+d,Y-e)+"C"+n(x+f,Y-g,x+g,Y-f,x+e,Y-d)+"C"+n(x,Y-c,x,Y-b,x,Y-a)
+        +"L"+n(x,y+a)+"C"+n(x,y+b,x,y+c,x+e,y+d)+"C"+n(x+g,y+f,x+f,y+g,x+d,y+e)+"C"+n(x+c,y,x+b,y,x+a,y)+"Z")
+def brillo(x,y,w,q='"'):
+    s=w*0.014
+    def grad(i,paradas):
+        return "<linearGradient id=Q%sQ x1=Q0Q y1=Q0Q x2=Q0Q y2=Q1Q>%s</linearGradient>"%(i,"".join(
+            "<stop offset=Q%sQ stop-color=Q#ffffffQ stop-opacity=Q%sQ/>"%p for p in paradas))
+    t=("<defs>"+grad("islaLuz",((0,.16),(.5,0)))+grad("islaFilo",((0,.62),(.4,.10),(.7,.06),(1,.34)))+"</defs>"
+       "<path d=Q%sQ fill=Qurl(#islaLuz)Q/><path d=Q%sQ fill=QnoneQ stroke=Qurl(#islaFilo)Q stroke-width=Q%.3fQ/>"%(forma(x,y,w),forma(x+s/2,y+s/2,w-s),s))
+    return t.replace("Q",q)
 # --- carpetas de color ---
 FD='<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58AEEA"/><stop offset="1" stop-color="#3C93D9"/></linearGradient><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#96D4FB"/><stop offset="1" stop-color="#69B9F1"/></linearGradient></defs>'
 FOLDER=('<path d="M5 15.5C5 13 7 11 9.5 11H23c1.2 0 2.1.4 2.9 1.2L29 15h25.5C57 15 59 17 59 19.5V49c0 2.5-2 4.5-4.5 4.5h-45C7 53.5 5 51.5 5 49z" fill="url(#b)"/>'
@@ -162,12 +180,101 @@ PREFS.update({
  sym_names('applications-other'):(GRAY,circle(5,11,1)+circle(11,11,1)+circle(17,11,1)),
  sym_names('plasma'):(INDIGO,rect(3,3.5,16,15,3)+path('M3 14H19')),
 })
+# --- aplicaciones de KDE (cada una con su nombre corto y el de org.kde) ---
+NEGRO=('#3a3a3e','#111113'); MARINO=('#4a6cff','#2338a8'); CAFE=('#c79a6b','#8a5f38'); LIMA=('#9be15d','#3aa53a')
+def fill(x): return f'<g fill="#ffffff" stroke="none">{x}</g>'
+DOC=path('M5.5 3H13L17 7V19H5.5ZM13 3V7H17')
+FOLDER_G=path('M3 6q0-2 2-2H9l2 2.5H17q2 0 2 2V16q0 2-2 2H5q-2 0-2-2ZM3 10H19')
+CAL=rect(3,4.5,16,14,3)+path('M3 9H19M7.5 2.5V6M14.5 2.5V6M7 12.5H7.1M11 12.5H11.1M15 12.5H15.1M7 15.5H7.1M11 15.5H11.1')
+MAIL=rect(2.5,4.5,17,13,3)+path('M3.5 6.5L11 12L18.5 6.5')
+MAGNIFIER=circle(9.5,9.5,6)+path('M14 14L19 19')
+CAMERA=path('M2.5 8q0-2 2-2H7L8.500 4H13.500L15 6H17.500q2 0 2 2V16q0 2-2 2H4.500q-2 0-2-2Z')+circle(11,11.800,3.400)
+PLAY=circle(11,11,8.5)+fill(path('M9 7.500L15 11L9 14.500Z'))
+BRUSH=path('M18.500 3.500L9.500 12.500L11.500 14.500ZM8.500 13.500q-3 0-3 3q0 2-2.500 2.500q5 1.500 7-1q1.200-1.800-.500-3.500Z')
+CHART=path('M3 4V18H19M5.500 13.500L9 9L12 12.500L18 5.500')
+INFO=circle(11,11,8.5)+path('M11 10V15.5M11 6.8V7')
+CLOUD=path('M6.500 17a4 4 0 0 1-.500-8a5.500 5.500 0 0 1 10.500 1a3.600 3.600 0 0 1-.500 7Z')
+KEY=circle(7.500,14.500,4)+path('M10.500 11.500L18.500 3.500M15 7L17.500 9.500M12.500 9.500L14.500 11.500')
+MIC=rect(8,2.500,6,11,3)+path('M4.500 10.500q0 6.500 6.500 6.500t6.500-6.500M11 17V19.500')
+CALC=rect(4,2.500,14,17,3)+path('M7 6.500H15M7.500 11H7.600M11 11H11.100M14.500 11H14.600M7.500 15H7.600M11 15H11.100M14.500 15H14.600')
+CHAT=path('M3 6q0-2.500 2.500-2.500h11q2.500 0 2.500 2.500v6q0 2.500-2.500 2.500H10L5.500 18.500v-4q-2.500 0-2.500-2.500Z')
+DOWN=path('M11 3V13M6.500 9L11 13.500L15.500 9M4 18.500H18')
+APPS_KDE={
+ 'org.kde.dolphin system-file-manager':(BLUE,FOLDER_G),
+ 'utilities-terminal org.kde.konsole konsole':(NEGRO,path('M4.500 6L9.500 11L4.500 16M11.500 16.500H17.500')),
+ 'org.kde.yakuake yakuake':(NEGRO,path('M3 4H19M5.500 8.500L9.500 12L5.500 15.500M11.500 16H16.500')),
+ 'kate org.kde.kate':(INDIGO,path('M14.500 3.500L18.500 7.500L8.500 17.500L3.500 18.500L4.500 13.500ZM12.500 5.500L16.500 9.500')),
+ 'kwrite org.kde.kwrite':(CYAN,DOC+path('M8 11H14M8 14.500H12')),
+ 'okular org.kde.okular':(ORANGE,circle(7,13,3.5)+circle(15,13,3.5)+path('M10.500 13q.500-1 1 0M3.500 13L5 6M18.500 13L17 6')),
+ 'gwenview org.kde.gwenview':(TEAL,rect(3,4,16,14,3)+circle(8,9,1.500)+path('M4 16.500L9.500 12L13 15L15.500 13L18.500 15.500')),
+ 'spectacle org.kde.spectacle':(PURPLE,path('M3 8V5q0-2 2-2H8M14 3H17q2 0 2 2V8M19 14V17q0 2-2 2H14M8 19H5q-2 0-2-2V14')+circle(11,11,3.2)),
+ 'ark org.kde.ark':(CAFE,rect(3,4,16,4.500,1.500)+path('M4.500 8.500V18H17.500V8.500M9 12H13')),
+ 'accessories-calculator org.kde.kcalc kcalc org.kde.kalk':(GRAY,CALC),
+ 'plasmadiscover org.kde.discover':(MARINO,path('M5 7.500H17L18 18.500H4ZM8 9.500V6a3 3 0 0 1 6 0V9.500')),
+ 'utilities-system-monitor org.kde.plasma-systemmonitor':(GREEN,rect(2.500,3.500,17,15,3)+path('M4.500 12H7.500L9.500 7.500L12.500 15L14.500 11H17.500')),
+ 'hwinfo org.kde.kinfocenter kinfocenter':(SLATE,INFO),
+ 'elisa org.kde.elisa':(PINK,path('M8 16V5.5L17.5 3.5V14')+circle(6,16,2.2)+circle(15.5,14,2.2)),
+ 'haruna org.kde.haruna':(SUNSET,PLAY),
+ 'dragonplayer org.kde.dragonplayer':(PURPLE,rect(2.5,4,17,14,3)+fill(path('M9 8L14.500 11L9 14Z'))),
+ 'kamoso org.kde.kamoso':(RED,CAMERA),
+ 'kolourpaint org.kde.kolourpaint':(SUNSET,BRUSH),
+ 'krita org.kde.krita calligrakrita':(PINK,BRUSH),
+ 'kdenlive org.kde.kdenlive':(MARINO,rect(3,8,16,11,2)+path('M3 8L4.500 3.500L19 6.500L18.500 8M8 4.500L11 8M13 5.500L16 8')),
+ 'digikam org.kde.digikam':(TEAL,CAMERA),
+ 'kmail org.kde.kmail2':(BLUE,MAIL),
+ 'kontact org.kde.kontact':(INDIGO,rect(5,3,13,16,3)+circle(11.500,9,2.500)+path('M8 15.500q.500-3 3.500-3t3.500 3M3 7H7M3 11H7M3 15H7')),
+ 'korganizer org.kde.korganizer org.kde.merkuro.calendar org.kde.merkuro':(RED,CAL),
+ 'kaddressbook org.kde.kaddressbook':(CAFE,rect(4.500,3,14,16,3)+circle(11.500,9,2.500)+path('M8 15.500q.500-3 3.500-3t3.500 3M3 7H6M3 15H6')),
+ 'akregator org.kde.akregator':(ORANGE,path('M4 4.500q13.500 0 13.500 13.500M4 10q8 0 8 8')+circle(5,17,1.2)),
+ 'filelight org.kde.filelight':(SUNSET,circle(11,11,8.5)+circle(11,11,3.5)+path('M11 2.500V7.500M18 15.500L14 13')),
+ 'kfind org.kde.kfind':(CYAN,MAGNIFIER),
+ 'accessories-character-map org.kde.kcharselect':(SLATE,path('M4 17L9 5L14 17M5.800 13H12.200M15 8q4-1 4 2.500V17q-4 1.500-4.500-1.500q0-3 4.500-2.500')),
+ 'kmenuedit org.kde.kmenuedit':(GRAY,path('M4 6H18M4 11H18M4 16H11M15.500 19L19.500 15L17.500 13L13.500 17V19Z')),
+ 'partitionmanager org.kde.partitionmanager':(TEAL,circle(11,11,8.5)+path('M11 2.500V11L17 17')),
+ 'ksystemlog org.kde.ksystemlog org.kde.kjournaldbrowser kjournaldbrowser':(SLATE,DOC+path('M8 10H14M8 13H14M8 16H11')),
+ 'kwalletmanager org.kde.kwalletmanager5':(CAFE,rect(2.500,5,17,13,3)+path('M2.500 8.500H19.500M14 13H16')),
+ 'kleopatra org.kde.kleopatra kgpg org.kde.kgpg':(GREEN,KEY),
+ 'org.kde.skanpage skanpage org.kde.skanlite skanlite':(SLATE,path('M3 12H19M5 12V4.500L13 3M3 12V17q0 1.500 1.500 1.500h13q1.500 0 1.500-1.500V12M6 15.500H6.100')),
+ 'krfb org.kde.krfb':(TEAL,SCREEN+path('M8 10H14M12 8L14 10L12 12')),
+ 'krdc org.kde.krdc':(BLUE,SCREEN+path('M7 7L13 9.500L10.500 10.500L9.500 13Z')),
+ 'kdeconnect org.kde.kdeconnect.app org.kde.kdeconnect':(BLUE,rect(6.500,2.500,9,17,2.500)+path('M10 16.500H12')),
+ 'help-browser khelpcenter org.kde.khelpcenter':(BLUE,circle(11,11,8.5)+path('M8.500 8.500q0-2.500 2.500-2.500t2.500 2.500q0 1.500-1.500 2.300q-1 .600-1 2M11 16V16.100')),
+ 'neochat org.kde.neochat konversation org.kde.konversation':(PURPLE,CHAT),
+ 'ktorrent org.kde.ktorrent':(GREEN,DOWN),
+ 'kget org.kde.kget':(BLUE,DOWN),
+ 'konqueror org.kde.konqueror falkon org.kde.falkon':(MARINO,GLOBE),
+ 'k3b org.kde.k3b':(RED,circle(11,11,8.5)+circle(11,11,2.500)+path('M13.500 4.500q3 1.500 4 4.500')),
+ 'org.kde.isoimagewriter':(ORANGE,path('M7.500 8V3H14.500V8M5.500 8H16.500V16q0 3-3 3h-5q-3 0-3-3ZM9.500 5.500H9.600M12.500 5.500H12.600')),
+ 'kclock org.kde.kclock':(NEGRO,circle(11,11,8.5)+path('M11 6V11L14.500 13')),
+ 'kweather org.kde.kweather':(CYAN,CLOUD),
+ 'krecorder org.kde.krecorder':(RED,MIC),
+ 'kmag org.kde.kmag':(SLATE,MAGNIFIER+path('M7 9.500H12M9.500 7V12')),
+ 'kmouth org.kde.kmouth':(PINK,CHAT+path('M7 9H15M7 11.500H12')),
+ 'kmousetool org.kde.kmousetool':(GRAY,MOUSE),
+ 'sweeper org.kde.sweeper':(CYAN,path('M17 3L11 10M8 9.500L13 13.500L10.500 19H3.500L5 14ZM7 19L8.500 15.500')),
+ 'preferences-desktop-emoticons org.kde.plasma.emojier':(ORANGE,circle(11,11,8.5)+path('M7.500 13q3.500 4 7 0M8 8.500V9M14 8.500V9')),
+ 'sieveeditor org.kde.sieveeditor':(PURPLE,MAIL),
+ 'kfontview org.kde.kfontview':(SLATE,path('M4 18L11 4L18 18M6.800 13H15.200')),
+ 'kompare org.kde.kompare':(INDIGO,rect(3,4,16,14,3)+path('M11 4V18M5.500 9H8.500M13.500 13H16.500M15 11.500V14.500')),
+ 'kdevelop org.kde.kdevelop':(NEGRO,path('M8 6L3 11L8 16M14 6L19 11L14 16')),
+}
+assert not set(' '.join(APPS_KDE).split()) & set(' '.join(PREFS).split())
+PREFS.update(APPS_KDE)
 shutil.rmtree(os.path.join(base,'apps'),ignore_errors=True)
 for names,((top,low),d) in PREFS.items():
     for n in names.split():
-        put('apps/scalable',n,f'<rect x="0.5" y="0.5" width="21" height="21" rx="6" fill="url(#t)"/>'
-            f'<g transform="translate(11 11) scale(0.68) translate(-11 -11)" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{d}</g>',22,
-            f'<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{low}"/></linearGradient></defs>')
+        put('apps/scalable',n,f'<path d="{forma(.5,.5,21)}" fill="url(#t)"/>'
+            f'<g transform="translate(11 11) scale(0.68) translate(-11 -11)" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{d}</g>{brillo(.5,.5,21)}',22,
+            f'<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{low}"/></linearGradient></defs>',caja='0.5 0.5 21 21')
+
+# iconos con dibujo propio (src/tema/propios): sustituyen al mosaico en todos los nombres de su app
+propios=os.path.join(os.path.dirname(base),'propios')
+for names in PREFS:
+    lista=names.split()
+    dibujo=next((os.path.join(propios,n+'.svg') for n in lista if os.path.exists(os.path.join(propios,n+'.svg'))),None)
+    if dibujo:
+        for n in lista:
+            shutil.copyfile(dibujo,os.path.join(base,'apps/scalable',n+'.svg'))
 
 # GTK rellena las formas de los iconos "-symbolic" y no pinta los trazos: este va relleno
 open(os.path.join(base,'actions/symbolic/open-menu-symbolic.svg'),'w').write(

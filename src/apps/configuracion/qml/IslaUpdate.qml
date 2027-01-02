@@ -4,7 +4,7 @@ import QtQuick.Window
 import Cristal
 import CristalBackend
 
-// Actualizaciones de IslaUI: una píldora de vidrio dice qué pasa y abajo va la versión entre nubes de color, que dan vueltas mientras trabaja.
+// Actualizaciones de IslaUI: la versión en cristal sobre el agua, que se eleva mientras trabaja, y debajo qué está pasando.
 // La actualización se hace aquí mismo, en segundo plano: no se abre el instalador.
 Column {
     id: u
@@ -121,69 +121,114 @@ Column {
         if (p && p.pagina) { aviso = p.aviso; pagina = p.pagina; anotar(p); estado = p.prueba ? "beta" : "nueva" }
     }
 
-    // ---------- la píldora y el número ----------
+    // ---------- la versión sobre el agua ----------
     readonly property bool verde: estado === "alDia" || estado === "listo"
-    readonly property var colores: ["#35d6ff", "#6a5cff", "#ff62b8"]
-    readonly property var verdes: ["#35e0a1", "#14a8c8", "#9dff7a"]
-    readonly property var naranjas: ["#ffb340", "#ff5f6d", "#ff8a3d"]
     property string destino: ""          // versión que se ofrece o se instala
     onEstadoChanged: if (estado === "nueva" || estado === "beta") { var m = aviso.match(/\d+(\.\d+)+/); destino = m ? m[0] : "" }
     readonly property bool conDestino: (estado === "nueva" || estado === "beta" || estado === "descargando" || estado === "instalando") && destino !== ""
     readonly property string numero: conDestino ? destino : (o.version || "—")
     readonly property string titulo: estado === "descargando" ? "Descargando" : estado === "instalando" ? "Actualizando IslaUI"
-        : estado === "buscando" ? "Buscando actualizaciones" : estado === "nueva" ? "Hay una versión nueva" : estado === "beta" ? "Versión de prueba (beta)" : estado === "alDia" ? "Estás al día"
-        : estado === "listo" ? "¡Listo!" : estado === "error" ? "Algo no salió bien" : "Actualizaciones de IslaUI"
-    readonly property string subtitulo: estado === "instalando" ? detalle : estado === "buscando" || estado === "descargando" ? "Un momento…"
+        : estado === "buscando" ? "Buscando actualizaciones" : estado === "nueva" ? "Hay una versión nueva" : estado === "beta" ? "Versión de prueba (beta)" : estado === "alDia" ? "IslaUI está al día"
+        : estado === "listo" ? "¡Listo!" : estado === "error" ? "Algo no salió bien" : "Actualizaciones"
+    readonly property string subtitulo: estado === "instalando" ? detalle : estado === "buscando" || estado === "descargando" ? "Un momento."
         : estado === "nueva" ? (destino !== "" ? "IslaUI " + destino + " está disponible" : aviso)
         : estado === "beta" ? "Se encontró IslaUI " + destino + " beta"
-        : estado === "alDia" ? (o.en_beta ? "Tienes la beta más reciente" : "Tienes la versión más reciente") : estado === "listo" ? aviso
-        : estado === "error" ? "Mira el detalle abajo" : o.en_beta ? "Tu versión actual (beta)" : "Tu versión actual"
+        : estado === "alDia" ? (o.en_beta ? "Tienes la beta más reciente" : "Tienes la versión " + numero + ".") : estado === "listo" ? aviso
+        : estado === "error" ? "Mira el detalle abajo" : o.en_beta ? "Tu versión actual (beta)" : "Tienes la versión " + numero + "."
 
-    Item {
-        width: parent.width; height: 144
-        Pildora {
-            anchors.centerIn: parent
-            ancho: Math.min(460, u.width - 40); alto: 92
-            colores: u.verde ? u.verdes : u.estado === "error" ? u.naranjas : u.colores
-            Column {
-                anchors.centerIn: parent
-                width: parent.width - 60; spacing: 3
-                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: u.titulo; color: Theme.text; font.pixelSize: 22; font.weight: Font.ExtraBold }
-                Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: u.subtitulo; color: Theme.sub; font.pixelSize: 14 }
+    // la versión sobre el agua, qué está pasando y lo que se puede hacer, sin tarjeta y centrado
+    Marea {
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(520, u.width); height: width / 2
+        version: u.numero
+        buscando: u.trabajando
+        ahorrar: !!u.o.fondosQuietos
+    }
+    Column {
+        width: parent.width; spacing: 5
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            Behavior on width { NumberAnimation { duration: 350; easing.type: Easing.OutCubic } }
+            Item {   // palomita de «al día»
+                anchors.verticalCenter: parent.verticalCenter
+                width: u.verde ? 38 : 0; height: 28
+                Behavior on width { NumberAnimation { duration: 350; easing.type: Easing.OutCubic } }
+                Rectangle {
+                    width: 28; height: 28; radius: 14
+                    color: "#22cdb8ff"; border.width: 1.5; border.color: Theme.dark ? "#cdb8ff" : "#6d4fd0"
+                    opacity: u.verde ? 1 : 0; scale: u.verde ? 1 : 0.4
+                    Behavior on opacity { NumberAnimation { duration: 350 } }
+                    Behavior on scale { NumberAnimation { duration: 450; easing.type: Easing.OutBack } }
+                    TextoCristal { anchors.centerIn: parent; texto: "✓"; tam: 17 }
+                }
+            }
+            TextoCristal {
+                anchors.verticalCenter: parent.verticalCenter
+                texto: u.titulo; tam: 26
+                scale: Math.min(1, (u.width - 70) / implicitWidth)
+            }
+        }
+        Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: u.subtitulo; color: Theme.sub; font.pixelSize: 15 }
+    }
+    Item {   // botón o barra, en el mismo sitio
+        width: parent.width; height: 52
+        BotonIsla {
+            readonly property bool libre: !u.trabajando && u.estado !== "listo"
+            anchors.horizontalCenter: parent.horizontalCenter; y: 4
+            visible: opacity > 0; enabled: libre
+            opacity: libre ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 300 } }
+            text: u.estado === "nueva" ? "Descargar e instalar" : u.estado === "beta" ? "Instalar beta" : "Buscar actualizaciones"
+            onClicked: u.estado === "nueva" ? u.instalar(false) : u.estado === "beta" ? avisoBeta.open() : u.comprobar()
+        }
+        Rectangle {
+            id: riel
+            readonly property bool mide: u.estado === "instalando"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 22; width: Math.min(320, u.width - 120); height: 6; radius: 3
+            color: Theme.ctl
+            visible: opacity > 0
+            opacity: u.trabajando ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 300 } }
+            property real v: u.progreso
+            Behavior on v { NumberAnimation { duration: 650; easing.type: Easing.OutCubic } }
+            property real vaiven: 0
+            SequentialAnimation on vaiven {
+                running: u.buscando; loops: Animation.Infinite
+                NumberAnimation { from: 0; to: 1; duration: 1100; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 1; to: 0; duration: 1100; easing.type: Easing.InOutSine }
+            }
+            Rectangle {
+                x: riel.mide ? 0 : riel.vaiven * (riel.width - width)
+                width: riel.mide ? Math.max(height, riel.width * riel.v) : 100; height: parent.height; radius: 3
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "#aed6ff" }
+                    GradientStop { position: 0.5; color: "#cdb8ff" }
+                    GradientStop { position: 1; color: "#f5b2e6" }
+                }
+            }
+            Label {
+                visible: riel.mide
+                anchors.left: parent.right; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                text: Math.round(riel.v * 100) + "%"; color: Theme.text; font.pixelSize: 14; font.weight: Font.Bold
             }
         }
     }
-
+    Rectangle {   // la versión instalada es beta: se ve en cualquier momento
+        id: sello
+        visible: !!u.o.en_beta && !u.conDestino
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: selloTexto.implicitWidth + 30; height: 28; radius: 14
+        color: Qt.alpha("#ff9f0a", 0.2); border.color: Qt.alpha("#ff9f0a", 0.6)
+        Label { id: selloTexto; anchors.centerIn: parent; text: "BETA"; color: Theme.dark ? "#ffb340" : "#8a5300"; font.pixelSize: 13; font.weight: Font.ExtraBold; font.letterSpacing: 1.5 }
+    }
     Item {
-        width: parent.width; height: 200
-        Nubes {
-            anchors.centerIn: parent; anchors.verticalCenterOffset: -20
-            width: 340; height: 200; nube: 250
-            ronda: u.trabajando
-            fuerza: u.trabajando ? 0.55 : 0.34
-            // el número solo se pone verde al instalar; "al día" pinta solo la píldora
-            colores: u.estado === "listo" ? u.verdes : u.colores
-        }
-        NumeroVersion {
-            anchors.centerIn: parent; anchors.verticalCenterOffset: -20      // cerca de la píldora
-            tam: 180
-            texto: u.numero
-            scale: u.estado === "buscando" ? 0.94 : 1
-            Behavior on scale { NumberAnimation { duration: 600; easing.type: Easing.InOutSine } }
-        }
-        Rectangle {   // la versión instalada es beta: se ve en cualquier momento
-            id: sello
-            visible: !!u.o.en_beta && !u.conDestino
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 6
-            width: selloTexto.implicitWidth + 30; height: 28; radius: 14
-            color: Qt.alpha("#ff9f0a", 0.2); border.color: Qt.alpha("#ff9f0a", 0.6)
-            Label { id: selloTexto; anchors.centerIn: parent; text: "BETA"; color: Theme.dark ? "#ffb340" : "#8a5300"; font.pixelSize: 13; font.weight: Font.ExtraBold; font.letterSpacing: 1.5 }
-        }
+        width: parent.width; height: 0; z: 5
         // confeti al actualizar
         Item {
             id: fiesta
-            x: parent.width / 2 - 150; y: -40; width: 300; height: 300
+            x: parent.width / 2 - 150; y: -300; width: 300; height: 300
             property real f: 0
             NumberAnimation { id: confeti; target: fiesta; property: "f"; from: 0; to: 1; duration: 1700; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1] }
             visible: f > 0 && f < 1
@@ -204,52 +249,20 @@ Column {
         }
     }
 
-    Row {   // barra de avance
-        id: barra
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 14
-        visible: u.estado === "instalando"
-        property real v: u.progreso
-        Behavior on v { NumberAnimation { duration: 650; easing.type: Easing.OutCubic } }
-        Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 300; height: 10; radius: 5; color: Theme.ctl
-            Rectangle {
-                width: Math.max(height, parent.width * barra.v); height: parent.height; radius: 5
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "#0a84ff" }
-                    GradientStop { position: 0.4; color: "#6e5cff" }
-                    GradientStop { position: 0.7; color: "#d94fd0" }
-                    GradientStop { position: 1; color: "#ff7a59" }
-                }
-            }
-        }
-        Label { text: Math.round(barra.v * 100) + "%"; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold }
-    }
     Label {
         width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
         color: u.verde ? (Theme.dark ? "#4be37a" : "#1d7f37") : Theme.sub
         font.pixelSize: u.verde ? 16 : 13; font.weight: u.verde ? Font.DemiBold : Font.Normal
         visible: text !== ""
         text: u.estado === "instalando" ? "La barra se reiniciará un momento al terminar."
-            : u.estado === "alDia" ? "✓ Todo al día"
             : u.estado === "listo" ? ["✓ Actualización instalada"].concat(u.o.en_beta ? ["Estás en una versión beta: puede tener fallos. La estable te llegará como actualización."] : [], u.avisos, u.hayNovedades ? ["Abriendo las novedades…"] : []).join("\n")
             : u.estado === "beta" ? "¿Quieres instalarla?"
             : u.estado === "error" ? u.aviso : ""
     }
 
-    Row {
+    GButton {
         anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 8
-        GButton {
-            primary: u.estado !== "nueva" && u.estado !== "beta"; enabled: !u.buscando; visible: u.estado !== "instalando" && u.estado !== "listo"
-            text: u.estado === "reposo" || u.buscando ? "Buscar actualizaciones" : "Volver a buscar"
-            onClicked: u.comprobar()
-        }
-        GButton { visible: u.estado === "nueva"; primary: true; text: "Descargar e instalar"; onClicked: u.instalar(false) }
-        GButton { visible: u.estado === "beta"; primary: true; text: "Instalar beta"; onClicked: avisoBeta.open() }
-        GButton { visible: u.estado === "error" && u.pagina !== ""; text: "Abrir la página"; onClicked: Qt.openUrlExternally(u.pagina) }
+        visible: u.estado === "error" && u.pagina !== ""; text: "Abrir la página"; onClicked: Qt.openUrlExternally(u.pagina)
     }
     Popup {   // antes de instalar una beta hay que aceptar que puede fallar
         id: avisoBeta

@@ -1,0 +1,1 @@
+{ "KPackageStructure": "Plasma/Wallpaper", "KPlugin": { "Id": "org.local.isla.mar", "Name": "IslaUI · Mar animado", "Authors": [ { "Name": "Julian G" } ] }, "X-Plasma-API-Minimum-Version": "6.0" }

@@ -12,6 +12,9 @@ Kirigami.FormLayout {
     property bool cfg_alwaysShowClockDefault: true
     property bool cfg_hideClockWhenIdleDefault: false
 
+    property string cfg_islaFondo               // se elige en Configuración de Isla
+    property string cfg_islaFondoDefault: "oscuro"
+
     property alias cfg_showMediaControls: showMediaControls.checked
     property bool cfg_showMediaControlsDefault: false
 

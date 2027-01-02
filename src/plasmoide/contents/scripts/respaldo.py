@@ -11,7 +11,7 @@ import glob, json, os, subprocess, sys, time, zipfile
 import ajustes
 
 cfg, data = ajustes.cfg, ajustes.data
-ARCHIVOS = ("islaui/ajustes.json", "islaui/botones", "islaui/notas", "islaui/widgets.json",
+ARCHIVOS = ("islaui/ajustes.json", "islaui/botones", "islaui/notas", "islaui/widgets.json", "islaui/reloj.json",
             "dynamic-island/dock-launchers", "dynamic-island/dock-off", "dynamic-island/menu-global",
             "dynamicislandrc", "cristalsettingsrc", "terminal-isla.json", "tahoe-files/config.json")
 # propios de cada equipo: lo que KDE tenía antes de IslaUI no viaja en el respaldo
@@ -77,6 +77,7 @@ def restaurar(ruta):
     ajustes.rendimiento(o)
     ajustes.save(o)
     ajustes.run("sh", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ventanas.sh"), "poner")
+    ajustes.run("python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "reloj_motor.py"), "programar")
     try:      # el instalador puede haber puesto los botones sin anotarlo en los ajustes
         with open(os.path.join(cfg, "islaui", "botones")) as f:
             o["botones"] = "derecha" if f.read().strip() == "derecha" else "izquierda"

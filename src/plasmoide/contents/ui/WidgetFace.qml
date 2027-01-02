@@ -10,6 +10,7 @@ Item {
     property var host: null
     property int v: 0                    // variante
     property var sys: null               // {cpu, ram, ramUsed, ramTotal, disk, diskFree}
+    property var extra: null             // {nota: {titulo, texto}, ciudades: [{nombre, desfase}]}
     property var photos: []              // rutas para el widget de fotos
     function url(p) { return "file://" + String(p).split("/").map(encodeURIComponent).join("/") }
     function mmss(t) { t = Math.max(0, Math.round(t)); var s = t % 60; return Math.floor(t / 60) + ":" + (s < 10 ? "0" : "") + s }
@@ -137,9 +138,9 @@ Item {
         LiquidRim { radius: card.radius }
 
         Item {
-            anchors.fill: parent
+            anchors.fill: parent; anchors.topMargin: 19
             visible: face.kind === "clock" && face.v === 0
-            Letra { x: 20; y: 12; text: face.now.toLocaleDateString(Qt.locale(), "dddd d 'de' MMMM"); font.pixelSize: 14; font.weight: Font.DemiBold; color: "#ff6961" }
+            Letra { x: 20; y: 12; text: face.now.toLocaleDateString(Qt.locale("es_MX"), "dddd d 'de' MMMM"); font.pixelSize: 14; font.weight: Font.DemiBold; color: "#ff6961" }
             Letra { x: 18; y: 34; text: face.now.toLocaleTimeString(Qt.locale(), "h:mm"); font.pixelSize: 62; font.weight: Font.Light }
         }
         Item {
@@ -171,11 +172,11 @@ Item {
             Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 122; text: face.host && face.host.stCharging ? "Cargando" : "Batería"; font.pixelSize: 12 }
         }
         Item {
-            anchors.fill: parent
+            width: 240; height: 232; anchors.centerIn: parent; scale: 1.36
             visible: face.kind === "calendar" && face.v === 0
             readonly property int first: (new Date(face.now.getFullYear(), face.now.getMonth(), 1).getDay() + 6) % 7
             readonly property int days: new Date(face.now.getFullYear(), face.now.getMonth() + 1, 0).getDate()
-            Letra { x: 18; y: 12; text: face.now.toLocaleDateString(Qt.locale(), "MMMM yyyy"); font.pixelSize: 15; font.weight: Font.Bold; color: "#ff6961" }
+            Letra { x: 18; y: 12; text: face.now.toLocaleDateString(Qt.locale("es_MX"), "MMMM yyyy"); font.pixelSize: 15; font.weight: Font.Bold; color: "#ff6961" }
             Grid {
                 x: 15; y: 42; columns: 7
                 Repeater {
@@ -231,14 +232,14 @@ Item {
         Item {
             anchors.fill: parent
             visible: face.kind === "calendar" && face.v === 1
-            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 16; text: face.now.toLocaleDateString(Qt.locale(), "dddd"); font.pixelSize: 15; font.weight: Font.Bold; color: "#ff6961" }
+            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 16; text: face.now.toLocaleDateString(Qt.locale("es_MX"), "dddd"); font.pixelSize: 15; font.weight: Font.Bold; color: "#ff6961" }
             Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 36; text: face.now.getDate(); font.pixelSize: 72; font.weight: Font.Light }
-            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 124; text: face.now.toLocaleDateString(Qt.locale(), "MMMM"); font.pixelSize: 13; opacity: 0.75 }
+            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 124; text: face.now.toLocaleDateString(Qt.locale("es_MX"), "MMMM"); font.pixelSize: 13; opacity: 0.75 }
         }
         // ----- clima -----
         Item {
             anchors.fill: parent
-            visible: face.kind === "weather" && face.v > 0
+            visible: face.kind === "weather" && (face.v === 1 || face.v === 2)
             readonly property bool ok: face.host !== null && face.host.wxTemp > -900
             Rectangle {
                 anchors.fill: parent; radius: card.radius; opacity: face.frosted || !face.solid ? 0.36 : 0.55
@@ -261,11 +262,11 @@ Item {
             anchors.fill: parent
             visible: face.kind === "battery" && face.v === 1
             readonly property int pct: face.host ? Math.max(0, face.host.stBat) : 0
-            Letra { x: 20; y: 16; text: face.host && face.host.stCharging ? "Cargando" : "Batería"; font.pixelSize: 14; font.weight: Font.DemiBold }
-            Letra { anchors.right: parent.right; anchors.rightMargin: 20; y: 12; text: parent.pct + "%"; font.pixelSize: 24; font.weight: Font.DemiBold }
+            Letra { x: 20; y: 11; text: face.host && face.host.stCharging ? "Cargando" : "Batería"; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Letra { anchors.right: parent.right; anchors.rightMargin: 20; y: 6; text: parent.pct + "%"; font.pixelSize: 22; font.weight: Font.DemiBold }
             Rectangle {
-                x: 20; y: 52; width: parent.width - 40; height: 22; radius: 11; color: Qt.alpha(Kirigami.Theme.textColor, 0.14)
-                Rectangle { width: Math.max(22, parent.width * parent.parent.pct / 100); height: 22; radius: 11; color: parent.parent.pct <= 20 ? "#ff453a" : "#30d158"; Behavior on width { NumberAnimation { duration: 500; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1] } } }
+                x: 20; y: 40; width: parent.width - 40; height: 20; radius: 10; color: Qt.alpha(Kirigami.Theme.textColor, 0.14)
+                Rectangle { width: Math.max(20, parent.width * parent.parent.pct / 100); height: 20; radius: 10; color: parent.parent.pct <= 20 ? "#ff453a" : "#30d158"; Behavior on width { NumberAnimation { duration: 500; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1] } } }
             }
         }
         // ----- música -----
@@ -305,8 +306,8 @@ Item {
             // portada
             Redonda {
                 id: cover
-                x: face.v === 1 ? 44 : (face.v === 2 ? 14 : 16); y: face.v === 1 ? 16 : (face.v === 2 ? 14 : 16)
-                width: face.v === 1 ? 240 : (face.v === 2 ? 66 : 76); height: width
+                x: face.v === 1 ? 50 : (face.v === 2 ? 14 : 16); y: face.v === 1 ? 16 : (face.v === 2 ? 14 : 16)
+                width: face.v === 1 ? 230 : (face.v === 2 ? 66 : 76); height: width
                 radius: face.v === 1 ? 16 : 10
                 source: face.kind === "music" ? music.art : ""
                 scale: music.on && face.host.mStatus === "Playing" ? 1 : 0.9      // como Apple Music al pausar
@@ -317,19 +318,19 @@ Item {
                 }
             }
             Letra {
-                x: face.v === 0 ? 106 : 18; y: face.v === 0 ? 24 : (face.v === 1 ? 266 : 92)
+                x: face.v === 0 ? 106 : 18; y: face.v === 0 ? 24 : (face.v === 1 ? 254 : 92)
                 width: face.v === 0 ? 206 : (face.v === 1 ? 292 : 122)
                 text: music.title; color: "white"; font.pixelSize: face.v === 2 ? 13 : 15; font.weight: Font.Bold
             }
             Letra {
-                x: face.v === 0 ? 106 : 18; y: face.v === 0 ? 46 : (face.v === 1 ? 286 : 110)
+                x: face.v === 0 ? 106 : 18; y: face.v === 0 ? 46 : (face.v === 1 ? 274 : 110)
                 width: face.v === 0 ? 206 : (face.v === 1 ? 160 : 122)
                 text: music.artist; color: "#bfffffff"; font.pixelSize: face.v === 2 ? 11 : 13
             }
             // avance
             Item {
                 visible: face.v !== 2
-                x: 18; y: face.v === 0 ? 100 : 306; width: parent.width - 36; height: 18
+                x: 18; y: face.v === 0 ? 100 : 294; width: parent.width - 36; height: 18
                 Rectangle {
                     width: parent.width; height: bar.pressed ? 8 : 5; radius: height / 2; color: "#40ffffff"
                     Behavior on height { NumberAnimation { duration: 140 } }
@@ -350,7 +351,7 @@ Item {
             Row {
                 visible: face.v !== 2
                 x: face.v === 0 ? (parent.width - width) / 2 : parent.width - width - 14
-                y: face.v === 0 ? 121 : 318
+                y: face.v === 0 ? 121 : 304
                 spacing: face.v === 0 ? 34 : 2
                 Repeater {
                     model: ["previous", "play-pause", "next"]
@@ -397,7 +398,7 @@ Item {
         }
         // ----- progreso -----
         Item {
-            anchors.fill: parent
+            anchors.fill: parent; anchors.topMargin: 24
             visible: face.kind === "progress" && face.v === 0
             readonly property real part: (face.now - new Date(face.now.getFullYear(), 0, 1)) / (new Date(face.now.getFullYear() + 1, 0, 1) - new Date(face.now.getFullYear(), 0, 1))
             Letra { x: 20; y: 16; text: "Año " + face.now.getFullYear(); font.pixelSize: 15; font.weight: Font.Bold }
@@ -416,6 +417,195 @@ Item {
             visible: face.kind === "progress" && face.v === 1
             Aro { anchors.centerIn: parent; anchors.verticalCenterOffset: -6; scale: 1.25; nombre: ""; valor: Math.round((face.now.getHours() * 60 + face.now.getMinutes()) / 14.4); tinta: "#30d158" }
             Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 136; text: "del día"; font.pixelSize: 11; opacity: 0.7 }
+        }
+        // ----- clima por horas y semana -----
+        Item {
+            id: horas
+            anchors.fill: parent
+            visible: face.kind === "weather" && face.v === 3
+            readonly property bool ok: face.host !== null && face.host.wxTemp > -900
+            readonly property var lista: ok ? face.host.wxHourly.slice(0, 6) : []
+            Letra { x: 18; y: 14; width: 200; text: horas.ok ? face.host.wxCity : "Clima"; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Letra { anchors.right: parent.right; anchors.rightMargin: 18; y: 10; text: horas.ok ? Math.round(face.host.wxTemp) + "°" : "--"; font.pixelSize: 26; font.weight: Font.Light }
+            Row {
+                x: (parent.width - width) / 2; y: 54
+                Repeater {
+                    model: horas.lista
+                    delegate: Column {
+                        required property var modelData
+                        width: 50.6; spacing: 6
+                        Letra { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.h + " h"; font.pixelSize: 11; opacity: 0.7 }
+                        WeatherGlyph { anchors.horizontalCenter: parent.horizontalCenter; width: 30; height: 30; code: modelData.c; day: modelData.d !== 0 }
+                        Letra { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.t + "°"; font.pixelSize: 15; font.weight: Font.DemiBold }
+                    }
+                }
+            }
+        }
+        Item {
+            id: semana
+            anchors.fill: parent
+            visible: face.kind === "weather" && face.v === 4
+            readonly property bool ok: face.host !== null && face.host.wxTemp > -900
+            readonly property var lista: ok ? face.host.wxDaily.slice(0, 5) : []
+            readonly property int frio: lista.reduce(function (m, d) { return Math.min(m, d.min) }, 99)
+            readonly property int calor: lista.reduce(function (m, d) { return Math.max(m, d.max) }, -99)
+            Letra { x: 18; y: 14; width: 290; text: semana.ok ? face.host.wxCity : "Clima"; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Column {
+                x: 19; y: 48
+                Repeater {
+                    model: semana.lista
+                    delegate: Item {
+                        id: dia
+                        required property var modelData
+                        required property int index
+                        width: 292; height: 52
+                        Letra {
+                            anchors.verticalCenter: parent.verticalCenter; width: 48; font.pixelSize: 13
+                            text: dia.index === 0 ? "Hoy" : new Date(dia.modelData.date + "T12:00:00").toLocaleDateString(Qt.locale("es_MX"), "ddd")
+                        }
+                        WeatherGlyph { x: 52; anchors.verticalCenter: parent.verticalCenter; width: 26; height: 26; code: dia.modelData.c; day: true }
+                        Letra { x: 88; anchors.verticalCenter: parent.verticalCenter; text: dia.modelData.min + "°"; font.pixelSize: 13; opacity: 0.6 }
+                        Rectangle {
+                            x: 120; anchors.verticalCenter: parent.verticalCenter; width: 130; height: 5; radius: 2.5; color: Qt.alpha(Kirigami.Theme.textColor, 0.16)
+                            readonly property real tramo: Math.max(1, semana.calor - semana.frio)
+                            Rectangle {
+                                x: parent.width * (dia.modelData.min - semana.frio) / parent.tramo
+                                width: Math.max(6, parent.width * (dia.modelData.max - dia.modelData.min) / parent.tramo); height: 5; radius: 2.5
+                                gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#64d2ff" } GradientStop { position: 1; color: "#ff9f0a" } }
+                            }
+                        }
+                        Letra { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: dia.modelData.max + "°"; font.pixelSize: 13; font.weight: Font.DemiBold }
+                    }
+                }
+            }
+        }
+        // ----- disco -----
+        Item {
+            id: disco
+            anchors.fill: parent
+            visible: face.kind === "system" && face.v === 2
+            readonly property int pct: face.sys ? face.sys.disk : 0
+            Letra { x: 20; y: 11; text: "Disco"; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Letra { anchors.right: parent.right; anchors.rightMargin: 20; y: 8; text: disco.pct + "% usado"; font.pixelSize: 18; font.weight: Font.DemiBold }
+            Rectangle {
+                x: 20; y: 40; width: parent.width - 40; height: 20; radius: 10; color: Qt.alpha(Kirigami.Theme.textColor, 0.14)
+                Rectangle { width: Math.max(20, parent.width * disco.pct / 100); height: 20; radius: 10; color: disco.pct >= 90 ? "#ff453a" : "#ff9f0a" }
+            }
+        }
+        // ----- reloj mundial -----
+        Item {
+            id: mundo
+            anchors.fill: parent
+            visible: face.kind === "world"
+            readonly property var ciudades: face.extra && face.extra.ciudades ? face.extra.ciudades : []
+            function alli(c) { return new Date(face.now.getTime() + (c.desfase + face.now.getTimezoneOffset()) * 60000) }
+            function diferencia(c) {
+                var h = (c.desfase + face.now.getTimezoneOffset()) / 60
+                return h === 0 ? "Misma hora" : (h > 0 ? "+" : "") + h + " h"
+            }
+            Column {
+                visible: face.v === 0
+                x: 20; y: 12
+                Repeater {
+                    model: face.v === 0 ? mundo.ciudades : []
+                    delegate: Item {
+                        required property var modelData
+                        width: 288; height: 34
+                        Letra { anchors.verticalCenter: parent.verticalCenter; width: 150; text: modelData.nombre; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Letra { x: 156; anchors.verticalCenter: parent.verticalCenter; text: mundo.diferencia(modelData); font.pixelSize: 11; opacity: 0.6 }
+                        Letra { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: mundo.alli(modelData).toLocaleTimeString(Qt.locale(), "h:mm"); font.pixelSize: 22; font.weight: Font.Light }
+                    }
+                }
+            }
+            Column {
+                visible: face.v === 1 && mundo.ciudades.length > 0
+                anchors.centerIn: parent; spacing: 2
+                readonly property var c: mundo.ciudades.length ? mundo.ciudades[0] : ({ nombre: "", desfase: 0 })
+                Letra { anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(implicitWidth, 130); text: parent.c.nombre; font.pixelSize: 13; font.weight: Font.Bold; color: "#64d2ff" }
+                Letra { anchors.horizontalCenter: parent.horizontalCenter; text: mundo.alli(parent.c).toLocaleTimeString(Qt.locale(), "h:mm"); font.pixelSize: 46; font.weight: Font.Light }
+                Letra { anchors.horizontalCenter: parent.horizontalCenter; text: mundo.diferencia(parent.c); font.pixelSize: 11; opacity: 0.6 }
+            }
+        }
+        // ----- la última nota -----
+        Item {
+            id: nota
+            anchors.fill: parent
+            visible: face.kind === "note"
+            readonly property var n: face.extra ? face.extra.nota : null
+            Rectangle { x: 16; y: 16; width: 8; height: 8; radius: 4; color: "#ffd60a" }
+            Letra { x: 30; y: 11; width: parent.width - 44; text: nota.n ? (nota.n.titulo || "Sin título") : "Notas"; font.pixelSize: 13; font.weight: Font.Bold }
+            Letra {
+                x: 16; y: 36; width: parent.width - 32; height: parent.height - 46
+                wrapMode: Text.Wrap; maximumLineCount: 7; clip: true
+                text: nota.n ? nota.n.texto : "Aún no tienes notas. Toca para escribir una."
+                font.pixelSize: 12; opacity: 0.85
+            }
+            MouseArea { anchors.fill: parent; enabled: face.kind === "note"; onClicked: if (face.host) face.host.mediaCmd("gtk-launch org.islaui.notas") }
+        }
+        // ----- accesos a las apps de IslaUI -----
+        Item {
+            anchors.fill: parent
+            visible: face.kind === "apps"
+            Grid {
+                anchors.centerIn: parent
+                columns: face.v === 0 ? 6 : 2
+                spacing: face.v === 0 ? 8 : 18
+                Repeater {
+                    model: face.kind !== "apps" ? [] : face.v === 0
+                           ? [["archivos", "tahoe-files"], ["terminal", "terminal-isla"], ["musica", "org.islaui.musica"], ["notas", "org.islaui.notas"], ["reloj", "org.islaui.reloj"], ["configuracion", "io.github.cristal.settings"]]
+                           : [["archivos", "tahoe-files"], ["musica", "org.islaui.musica"], ["notas", "org.islaui.notas"], ["configuracion", "io.github.cristal.settings"]]
+                    delegate: Item {
+                        id: acceso
+                        required property var modelData
+                        width: face.v === 0 ? 42 : 54; height: width
+                        scale: am.pressed ? 0.88 : (am.containsMouse ? 1.1 : 1)
+                        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+                        Kirigami.Icon { anchors.fill: parent; roundToIconSize: false; source: "islaui-" + acceso.modelData[0] }
+                        MouseArea { id: am; anchors.fill: parent; hoverEnabled: true; onClicked: if (face.host) face.host.mediaCmd("gtk-launch " + acceso.modelData[1]) }
+                    }
+                }
+            }
+        }
+        // ----- cuenta atrás -----
+        Item {
+            id: falta
+            anchors.fill: parent
+            visible: face.kind === "count"
+            readonly property int hastaSabado: (6 - face.now.getDay() + 7) % 7
+            readonly property bool finde: face.now.getDay() === 0 || face.now.getDay() === 6
+            readonly property int hastaAnio: Math.round((new Date(face.now.getFullYear() + 1, 0, 1) - new Date(face.now.getFullYear(), face.now.getMonth(), face.now.getDate())) / 86400000)
+            readonly property int dias: face.v === 0 ? (finde ? 0 : hastaSabado) : hastaAnio
+            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 16; text: face.v === 0 ? "Fin de semana" : String(face.now.getFullYear() + 1); font.pixelSize: 14; font.weight: Font.Bold; color: face.v === 0 ? "#30d158" : "#bf5af2" }
+            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 36; text: face.v === 0 && falta.finde ? "¡Ya!" : falta.dias; font.pixelSize: 66; font.weight: Font.Light }
+            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 124; text: face.v === 0 && falta.finde ? "Disfrútalo" : (falta.dias === 1 ? "día" : "días"); font.pixelSize: 13; opacity: 0.75 }
+        }
+        // ----- fase de la luna -----
+        Item {
+            id: luna
+            anchors.fill: parent
+            visible: face.kind === "moon"
+            // edad en días desde una luna nueva conocida (6 de enero de 2000), sobre el mes sinódico
+            readonly property real fase: (((face.now.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000 / 29.530588853) % 1 + 1) % 1
+            readonly property string nombre: ["Luna nueva", "Creciente", "Cuarto creciente", "Gibosa creciente", "Luna llena", "Gibosa menguante", "Cuarto menguante", "Menguante"][Math.round(fase * 8) % 8]
+            Canvas {
+                id: disco2
+                anchors.horizontalCenter: parent.horizontalCenter; y: 18; width: 86; height: 86
+                property real f: luna.fase
+                onFChanged: requestPaint()
+                onPaint: {
+                    var c = getContext("2d"), r = 41, x = 43, y = 43, k = Math.cos(2 * Math.PI * f), lado = f < 0.5 ? 1 : -1
+                    c.reset()
+                    c.fillStyle = "rgba(127,127,127,0.35)"; c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill()
+                    // la parte iluminada: medio disco y una elipse que se le suma o se le quita
+                    c.fillStyle = "#f4f1dc"; c.beginPath()
+                    var i, a
+                    for (i = 0; i <= 40; i++) { a = -Math.PI / 2 + Math.PI * i / 40; c.lineTo(x + lado * r * Math.cos(a), y + r * Math.sin(a)) }
+                    for (i = 40; i >= 0; i--) { a = -Math.PI / 2 + Math.PI * i / 40; c.lineTo(x + lado * r * k * Math.cos(a), y + r * Math.sin(a)) }
+                    c.closePath(); c.fill()
+                }
+            }
+            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 116; text: luna.nombre; font.pixelSize: 12; font.weight: Font.DemiBold }
+            Letra { anchors.horizontalCenter: parent.horizontalCenter; y: 134; text: Math.round((1 - Math.cos(2 * Math.PI * luna.fase)) * 50) + "% iluminada"; font.pixelSize: 10; opacity: 0.6 }
         }
     }
 }

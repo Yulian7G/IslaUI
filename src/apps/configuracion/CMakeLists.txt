@@ -59,6 +59,7 @@ qt_add_qml_module(cristal-settings
         qml/NavButton.qml
         qml/GlobalThemes.qml
         qml/Wallpapers.qml
+        qml/LockBackground.qml
         qml/WifiList.qml
         qml/BluetoothList.qml
         qml/Displays.qml
@@ -76,13 +77,15 @@ qt_add_qml_module(cristal-settings
         qml/EffectsList.qml
         qml/AllModules.qml
         qml/IslaPage.qml
+        qml/MuestraCentro.qml
         qml/IslaUpdate.qml
         qml/LiquidRim.qml
         qml/Welcome.qml
-        qml/Nubes.qml
-        qml/Pildora.qml
-        qml/NumeroVersion.qml
+        qml/Marea.qml
+        qml/BotonIsla.qml
+        qml/TextoCristal.qml
         qml/Dibujo.qml
+        qml/MenuIsla.qml
 )
 
 file(GLOB CRISTAL_ICONS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} icons/*.svg)

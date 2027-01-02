@@ -25,6 +25,14 @@ sistema() {
 sello() { { find -L "$1" -printf '%p %T@ %s\n'; find "$FILES" -type f -exec md5sum {} +; } 2>/dev/null | sort | md5sum | cut -d' ' -f1; }
 nuestro() { [ -f "$OV/.islaui" ] || [ -f "$OV/.tahoe-shell" ]; }
 
+# el sonido de salida lo toca este menú: al ponerlo o quitarlo se ajusta el aviso de Plasma
+sonidos() {
+    local a="$HERE/../plasmoide/contents/scripts/ajustes.py"
+    [ -f "$a" ] || a="$data/plasma/plasmoids/org.local.dynamicisland/contents/scripts/ajustes.py"
+    [ -f "$a" ] && python3 -B "$a" sonidoinicio >/dev/null 2>&1
+    return 0
+}
+
 # restos del paquete suelto anterior (Tahoe Shell): se sustituye
 anterior() {
     rm -f "$DROPIN_DIR/10-tahoe-shell.conf"
@@ -41,7 +49,7 @@ armar() {
     for f in "$FILES"/lockscreen/*; do
         cp --remove-destination "$f" "$OV/contents/lockscreen/$(basename "$f")" || return 1
     done
-    cp --remove-destination "$FILES/Logout.qml" "$OV/contents/logout/Logout.qml" || return 1
+    cp --remove-destination "$FILES/Logout.qml" "$FILES/despedida.js" "$FILES/Adios.qml" "$OV/contents/logout/" || return 1
     touch "$OV/.islaui"
     sello "$sys" > "$OV/.islaui-sello"
 }
@@ -65,7 +73,7 @@ armar_menu() {
     if [ -e "$mio" ] && [ ! -f "$mio/.islaui" ]; then      # un tema instalado en tu carpeta: solo se cambia ese archivo
         [ -f "$mio/contents/logout/Logout.qml" ] && [ ! -e "$mio/contents/logout/Logout.qml.antes" ] \
             && cp -P "$mio/contents/logout/Logout.qml" "$mio/contents/logout/Logout.qml.antes"
-        mkdir -p "$mio/contents/logout" && cp --remove-destination "$FILES/Logout.qml" "$mio/contents/logout/Logout.qml"
+        mkdir -p "$mio/contents/logout" && cp --remove-destination "$FILES/Logout.qml" "$FILES/despedida.js" "$FILES/Adios.qml" "$mio/contents/logout/"
         echo "$mio" > "$APP/menu-en-tema"
         return
     fi
@@ -78,7 +86,7 @@ armar_menu() {
     rm -rf "${mio:?}"; mkdir -p "$(dirname "$mio")"
     cp -rs "$sys" "$mio" || { rm -rf "${mio:?}"; return 1; }
     mkdir -p "$mio/contents/logout"
-    cp --remove-destination "$FILES/Logout.qml" "$mio/contents/logout/Logout.qml" || return 1
+    cp --remove-destination "$FILES/Logout.qml" "$FILES/despedida.js" "$FILES/Adios.qml" "$mio/contents/logout/" || return 1
     touch "$mio/.islaui"
 }
 
@@ -88,6 +96,7 @@ quitar() {
     if [ -n "$m" ]; then
         if [ -e "$m/contents/logout/Logout.qml.antes" ]; then mv -f "$m/contents/logout/Logout.qml.antes" "$m/contents/logout/Logout.qml"
         else rm -f "$m/contents/logout/Logout.qml"; fi
+        rm -f "$m/contents/logout/despedida.js" "$m/contents/logout/Adios.qml"
     fi
     nuestro && rm -rf "${OV:?}"
     rm -f "$DROPIN"; rmdir "$DROPIN_DIR" 2>/dev/null
@@ -111,6 +120,7 @@ poner)
     mkdir -p "$DROPIN_DIR"
     printf '[Service]\nExecStartPre=-/bin/bash "%s/bloqueo.sh" reparar\n' "$APP" > "$DROPIN"
     systemctl --user daemon-reload 2>/dev/null
+    sonidos
     echo "Listo: bloqueo y menú de apagado de IslaUI. Para volver a los de Plasma, desinstala IslaUI con el instalador."
     ;;
 reparar)
@@ -124,7 +134,7 @@ reparar)
     fi
     ;;
 estado) [ -f "$OV/.islaui" ] && echo "instalado" || echo "no instalado" ;;
-quitar) quitar; echo "Vuelven el bloqueo y el menú de apagado originales." ;;
+quitar) quitar; sonidos; echo "Vuelven el bloqueo y el menú de apagado originales." ;;
 probar)
     bin="$(ls /usr/libexec/kscreenlocker_greet /usr/lib*/libexec/kscreenlocker_greet /usr/libexec/kf6/kscreenlocker_greet 2>/dev/null | head -1)"
     [ -n "$bin" ] || bin="$(command -v kscreenlocker_greet)"

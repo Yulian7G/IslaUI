@@ -219,36 +219,19 @@ ApplicationWindow {
             if (conTeclado ? !c.activeFocus : !donde.contains(p)) continue
             if (conTeclado) { var q = c.mapToItem(marco, c.cursorRectangle.x, c.cursorRectangle.y + c.cursorRectangle.height); x = q.x; y = q.y }
             c.forceActiveFocus()
-            menuTexto.abrir(c, x, y)
+            menuTexto.para(c, x, y)
             return true
         }
-        menuTexto.close()
+        if (!eligiendo) menuTexto.general(x, y)
         return false
     }
-    Shortcut { sequence: "Escape"; enabled: menuTexto.visible; onActivated: menuTexto.close() }
 
-    Popup {
+    MenuIsla {
         id: menuTexto
-        property Item campo: null
-        property real origenX: 0
-        property real origenY: 0
-        readonly property color acento: "#0a84ff"
-        parent: marco
-        width: 232; padding: 6
-        focus: false     // el campo conserva el foco y lo seleccionado
-        closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
-        function abrir(c, px, py) {
-            campo = c
-            x = Math.max(8, Math.min(px, marco.width - width - 8))
-            var alto = implicitHeight
-            y = Math.max(8, py + alto + 8 > marco.height ? py - alto : py)
-            origenX = px - x; origenY = py - y
-            open()
-        }
-        function hacer(que) {
-            var c = campo
-            close()
-            if (!c) return
+        oscuro: win.oscuro
+        detras: marco
+        toma: false     // el campo conserva el foco y lo seleccionado
+        function hacer(c, que) {
             if (que === "selectAll") c.selectAll()
             else if (que === "borrar") c.remove(c.selectionStart, c.selectionEnd)
             else c[que]()
@@ -256,75 +239,30 @@ ApplicationWindow {
             if (c === campoTitulo) win.tocar("titulo", c.text)
             if (c === campoHallar) win.hallar(0)
         }
-        enter: Transition { ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140 }
-            NumberAnimation { property: "scale"; from: 0.86; to: 1; duration: 300; easing.type: Easing.OutBack; easing.overshoot: 1.2 } } }
-        exit: Transition { ParallelAnimation {
-            NumberAnimation { property: "opacity"; to: 0; duration: 120 }
-            NumberAnimation { property: "scale"; to: 0.94; duration: 120 } } }
-        background: Item {
-            // cristal: lo que hay debajo, desenfocado y recortado con las esquinas
-            ShaderEffectSource {
-                id: debajo
-                anchors.fill: parent; visible: false
-                sourceItem: menuTexto.visible ? marco : null
-                sourceRect: Qt.rect(menuTexto.x, menuTexto.y, menuTexto.width, menuTexto.height)
-            }
-            Rectangle { id: recorte; anchors.fill: parent; radius: 16; visible: false; layer.enabled: true }
-            MultiEffect {
-                anchors.fill: parent
-                source: debajo
-                autoPaddingEnabled: false
-                blurEnabled: true; blur: 1; blurMax: 48
-                saturation: 0.25
-                maskEnabled: true; maskSource: recorte
-                maskThresholdMin: 0.5; maskSpreadAtMin: 1
-            }
-            Rectangle {
-                anchors.fill: parent; radius: 16
-                color: win.oscuro ? Qt.rgba(0.17, 0.16, 0.18, 0.72) : Qt.rgba(0.98, 0.98, 0.99, 0.74)
-                border.width: 1; border.color: win.oscuro ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.12)
-            }
+        function para(c, x, y) {
+            var p = marco.mapToItem(menuTexto, x, y), hay = c.selectionEnd > c.selectionStart
+            var fila = (t, que, atajo, activo) => ({ t: t, atajo: atajo, activo: activo, f: () => hacer(c, que) })
+            abrir(p.x, p.y, [
+                { t: "Cortar", g: "cortar", c: "#e0489c", f: () => hacer(c, "cut"), activo: hay },
+                { t: "Copiar", g: "copiar", c: "#2f7bff", f: () => hacer(c, "copy"), activo: hay },
+                { t: "Pegar", g: "pegar", c: "#8a4be8", f: () => hacer(c, "paste"), activo: c.canPaste },
+                { t: "Todo", g: "todo", c: "#5a6478", f: () => hacer(c, "selectAll"), activo: c.length > 0 }
+            ], [
+                [fila("Deshacer", "undo", "Ctrl+Z", c.canUndo), fila("Rehacer", "redo", "Ctrl+Shift+Z", c.canRedo), fila("Eliminar", "borrar", "", hay)],
+                [{ t: "Nueva nota", atajo: "Ctrl+N", f: () => win.nueva() }, { t: "Buscar en la nota", atajo: "Ctrl+F", f: () => win.abrirHallar() }]
+            ])
         }
-        transformOrigin: Popup.TopLeft
-        contentItem: Column {
-            Repeater {
-                model: [
-                    ["Deshacer", "undo", "Ctrl+Z"], ["Rehacer", "redo", "Ctrl+Shift+Z"], null,
-                    ["Cortar", "cut", "Ctrl+X"], ["Copiar", "copy", "Ctrl+C"], ["Pegar", "paste", "Ctrl+V"], ["Eliminar", "borrar", ""], null,
-                    ["Seleccionar todo", "selectAll", "Ctrl+A"]
-                ]
-                delegate: Item {
-                    id: fm
-                    required property var modelData
-                    width: menuTexto.availableWidth
-                    height: modelData ? 30 : 11
-                    readonly property bool activa: {
-                        var c = menuTexto.campo
-                        if (!modelData || !c) return false
-                        switch (modelData[1]) {
-                        case "undo": return c.canUndo
-                        case "redo": return c.canRedo
-                        case "paste": return c.canPaste
-                        case "selectAll": return c.length > 0
-                        }
-                        return c.selectionEnd > c.selectionStart
-                    }
-                    readonly property color tinta: activa && encima.hovered ? "white" : win.texto
-                    Rectangle { visible: !fm.modelData; anchors.centerIn: parent; width: parent.width - 16; height: 1; color: win.linea }
-                    Rectangle { anchors.fill: parent; radius: 10; color: menuTexto.acento; visible: fm.activa && encima.hovered }
-                    Label {
-                        visible: !!fm.modelData; x: 12; anchors.verticalCenter: parent.verticalCenter
-                        text: fm.modelData ? fm.modelData[0] : ""; color: fm.tinta; opacity: fm.activa ? 1 : 0.38
-                    }
-                    Label {
-                        visible: !!fm.modelData; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                        text: fm.modelData ? fm.modelData[2] : ""; color: fm.tinta; font.pixelSize: 11; opacity: fm.activa ? 0.6 : 0.25
-                    }
-                    HoverHandler { id: encima }
-                    TapHandler { enabled: fm.activa; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: menuTexto.hacer(fm.modelData[1]) }
-                }
-            }
+        function general(x, y) {
+            var p = marco.mapToItem(menuTexto, x, y)
+            abrir(p.x, p.y, [
+                { t: "Nueva", g: "nota", c: "#2f7bff", f: () => win.nueva() },
+                { t: "Buscar", g: "buscar", c: "#8a4be8", f: () => campoBusca.forceActiveFocus() },
+                { t: "Exportar", g: "enviar", c: "#2e9d6a", f: () => win.pedirExportar(), activo: !!win.nota },
+                { t: "Borrar", g: "basura", c: "#e5484d", f: () => win.borrar(), activo: !!win.nota }
+            ], [
+                [{ t: "Letra más grande", atajo: "Ctrl++", f: () => win.cambiarLetra(1) }, { t: "Letra más pequeña", atajo: "Ctrl+-", f: () => win.cambiarLetra(-1) }],
+                [{ t: "Abrir un archivo…", atajo: "Ctrl+O", f: () => dialogoAbrir.open() }, { t: "Guardar en una carpeta", atajo: "Ctrl+S", f: () => win.guardarEnCarpeta() }]
+            ])
         }
     }
 

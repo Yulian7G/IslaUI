@@ -94,7 +94,7 @@ elif [ -e "$unit" ]; then
     python3 "$(dirname "$0")/atajo-captura.py" quitar >/dev/null 2>&1
     python3 "$(dirname "$0")/regla-ventanas.py" quitar || true
     rm -f "$data/applications/org.islaui.widgets.desktop" "$data/applications/org.islaui.galeria.desktop" "$data/icons/hicolor/scalable/apps/islaui-galeria.svg" "$data/applications/org.islaui.isladrop.desktop" "$data/icons/hicolor/scalable/apps/islaui-widgets.svg"
-    rm -rf "${data:?}/kwin/effects/islaui_stage"
+    rm -rf "${data:?}/kwin/effects/islaui_stage" "${data:?}/kwin/effects/islaui_velo"
     kwriteconfig6 --file kglobalshortcutsrc --group services --group org.islaui.escenario.desktop --key _launch --delete
     rm -f "$data/applications/org.islaui.escenario.desktop" "$data/icons/hicolor/scalable/apps/islaui-escenario.svg" "$cfg/dynamic-island/escenario-en-dock"
     [ -e "$cfg/dynamic-island/dock-launchers" ] && sed -i 's/,\{0,1\}applications:org\.islaui\.escenario\.desktop//g; s/^,//' "$cfg/dynamic-island/dock-launchers"

@@ -49,7 +49,22 @@ static int glassAlpha()
     return qBound(20, s.value(QStringLiteral("glass"), 62).toInt(), 100) * 255 / 100;
 }
 static const int WINDOW_ALPHA = glassAlpha();
-static const int MENU_ALPHA = qMin(255, WINDOW_ALPHA + 25);
+static const int MENU_ALPHA = WINDOW_ALPHA;
+static const int TIP_ALPHA = qMin(255, WINDOW_ALPHA + 25);   // los globos, algo más densos: son letra pequeña
+static const qreal MENU_RADIUS = 18;
+// Los menús llevan el diseño del menú del escritorio: cada grupo de opciones en su tarjeta.
+// Si un menú trae controles propios (como el del escritorio), no se le añade nada
+static bool conTarjetas(const QWidget *w)
+{
+    const auto *m = qobject_cast<const QMenu *>(w);
+    if (!m || !m->property("islaGlass").toBool()) return false;
+    // (las opciones con submenú de KDE son QWidgetAction, pero dentro del menú no ponen ningún control)
+    for (QObject *o : m->children()) {
+        const auto *control = qobject_cast<QWidget *>(o);
+        if (control && !control->isWindow()) return false;
+    }
+    return true;
+}
 // Modo claro: lo decide la paleta de la aplicación (cambia sin reinstalar ni reiniciar)
 static bool claro() { return QGuiApplication::palette().color(QPalette::Window).lightness() > 128; }
 static QColor tinta(int a) { return claro() ? QColor(0, 0, 0, a) : QColor(255, 255, 255, a); }
@@ -63,7 +78,7 @@ static bool opaqueApp()
     static const QStringList no = {
         "plasmashell", "kwin_wayland", "kwin_x11", "kscreenlocker_greet", "ksplashqml", "ksmserver-logout-greeter",
         "krunner", "sddm-greeter", "sddm-greeter-qt6", "konsole", "yakuake", "kinfocenter",
-        "plasma-discover", "gwenview", "kdenlive", "haruna", "dragon", "vlc", "obs", "spectacle", "krita",
+        "plasma-discover", "kdenlive", "haruna", "dragon", "vlc", "obs", "spectacle", "krita",
         "xdg-desktop-portal-kde", "polkit-kde-authentication-agent-1"};
     static const bool r = no.contains(QFileInfo(QCoreApplication::applicationFilePath()).fileName());
     return r;
@@ -433,6 +448,9 @@ public:
             w->installEventFilter(this);
             insetSide(w);
         }
+        // Gwenview rellena opacas sus páginas; se revisa al mostrarse, cuando ya se sabe en qué ventana están
+        if (isGwenviewPage(w))
+            w->installEventFilter(this);
         // lo que va dentro de la barra de estado no pinta fondo (si no, tapa la cápsula)
         if (insideClass(w->parentWidget(), "DolphinStatusBar"))
             w->setAutoFillBackground(false);
@@ -481,6 +499,11 @@ public:
         f.setAlphaBufferSize(8);
         win->destroy();
         win->setFormat(f);
+    }
+
+    static bool isGwenviewPage(QWidget *w)
+    {
+        return w->inherits("Gwenview::StartMainPage") || (w->parentWidget() && w->parentWidget()->inherits("Gwenview::BrowseMainPage"));
     }
 
     static void insetSide(QWidget *w)
@@ -532,6 +555,9 @@ public:
             }
         }
         auto *w = qobject_cast<QWidget *>(o);
+        // la foto abierta conserva su fondo: solo las páginas de inicio y de carpetas
+        if (w && e->type() == QEvent::Show && isGwenviewPage(w) && w->window()->property("islaGlass").toBool())
+            w->setAutoFillBackground(false);
         if (w && w->property("islaTip").toBool() && (e->type() == QEvent::Show || e->type() == QEvent::Resize)) {
             QPainterPath path;
             path.addRoundedRect(w->rect(), 11, 11);
@@ -571,7 +597,7 @@ public:
             }
         } else if (w && qobject_cast<QMenu *>(w) && (e->type() == QEvent::Show || e->type() == QEvent::Resize)) {
             QPainterPath path;
-            path.addRoundedRect(w->rect(), 12, 12);
+            path.addRoundedRect(w->rect(), MENU_RADIUS, MENU_RADIUS);
             blur(w, QRegion(path.toFillPolygon().toPolygon()));
         }
         return QProxyStyle::eventFilter(o, e);
@@ -594,8 +620,8 @@ public:
         case PM_ScrollBarExtent: return 11;
         case PM_ScrollBarSliderMin: return 32;
         case PM_MenuPanelWidth: return 1;
-        case PM_MenuHMargin: return 5;
-        case PM_MenuVMargin: return 5;
+        case PM_MenuHMargin: return conTarjetas(w) ? 10 : 6;
+        case PM_MenuVMargin: return conTarjetas(w) ? 8 : 6;
         case PM_ButtonShiftHorizontal:
         case PM_ButtonShiftVertical: return 0;
         case PM_IndicatorWidth:
@@ -625,7 +651,8 @@ public:
         if (t == CT_PushButton || t == CT_ComboBox || t == CT_LineEdit) r.setHeight(qMax(r.height(), 30));
         if (t == CT_MenuItem) {
             const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
-            if (mi && mi->menuItemType != QStyleOptionMenuItem::Separator) r.setHeight(qMax(r.height(), 28));
+            if (mi && mi->menuItemType != QStyleOptionMenuItem::Separator) r.setHeight(qMax(r.height(), 30));
+            else if (mi && mi->text.isEmpty() && conTarjetas(w)) r.setHeight(12);   // el hueco entre tarjetas
         }
         if (t == CT_ItemViewItem) r.setHeight(qMax(r.height(), 28));
         return r;
@@ -644,7 +671,7 @@ public:
         switch (pe) {
         case PE_PanelTipLabel: {
             const bool glass = w && w->property("islaTip").toBool();
-            rounded(p, r, glass ? 11 : 0, glass ? alpha(tinte(), MENU_ALPHA) : pal.color(QPalette::ToolTipBase), tinta(40));
+            rounded(p, r, glass ? 11 : 0, glass ? alpha(tinte(), TIP_ALPHA) : pal.color(QPalette::ToolTipBase), tinta(40));
             return;
         }
         case PE_IndicatorTabClose: {
@@ -719,7 +746,24 @@ public:
             const bool glass = w && w->property("islaGlass").toBool();
             QColor c = pal.color(QPalette::Window);
             if (glass) c = alpha(tinte(), MENU_ALPHA);
-            rounded(p, r, glass ? 12 : 0, c, alpha(fg, 36));
+            rounded(p, r, glass ? MENU_RADIUS : 0, c, alpha(fg, 36));
+            if (conTarjetas(w)) {
+                const auto *menu = static_cast<const QMenu *>(w);
+                QRect grupo;
+                const auto tarjeta = [&] {
+                    if (!grupo.isNull())
+                        rounded(p, QRectF(grupo).adjusted(-5, -3, 5, 3), 13, alpha(fg, 18), alpha(fg, 30));
+                    grupo = QRect();
+                };
+                for (QAction *a : menu->actions()) {
+                    if (!a->isVisible()) continue;
+                    const QRect zona = menu->actionGeometry(a);
+                    // una raya cierra la tarjeta; una columna nueva, también
+                    if (a->isSeparator() || (!grupo.isNull() && zona.x() != grupo.x())) tarjeta();
+                    if (!a->isSeparator() && !zona.isEmpty()) grupo = grupo.united(zona);
+                }
+                tarjeta();
+            }
             return;
         }
         case PE_FrameMenu:
@@ -830,11 +874,12 @@ public:
             const auto *mi = qstyleoption_cast<const QStyleOptionMenuItem *>(o);
             if (!mi) break;
             if (mi->menuItemType == QStyleOptionMenuItem::Separator && mi->text.isEmpty()) {
-                p->fillRect(QRectF(r.left() + 8, r.center().y(), r.width() - 16, 1), alpha(fg, 30));
+                if (!conTarjetas(w))
+                    p->fillRect(QRectF(r.left() + 8, r.center().y(), r.width() - 16, 1), alpha(fg, 30));
                 return;
             }
             const bool sel = (o->state & State_Selected) && (o->state & State_Enabled);
-            if (sel) rounded(p, r, 7, accent);
+            if (sel) rounded(p, r, qMin(10.0, r.height() / 2.0), accent);
             // Fusion dibuja texto, icono, atajo y marcas; se le quita su propio resaltado
             QStyleOptionMenuItem copy(*mi);
             copy.state &= ~State_Selected;

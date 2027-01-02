@@ -248,6 +248,7 @@ var pages = {
         { rows: [ln("Contraseña, foto, huella y otras cuentas", "kcm_users")] }] },
 
     bloqueo: { desc: "Cuándo se bloquea la sesión y qué muestra la pantalla de bloqueo.", groups: [
+        { x: "LockBackground" },
         { rows: [
             sw("Bloquear automáticamente", ["kscreenlockerrc", "Daemon", "Autolock"], true, { apply: "locker" }),
             cb("Bloquear tras", ["kscreenlockerrc", "Daemon", "Timeout"], [["1 min", 1], ["2 min", 2], ["5 min", 5], ["10 min", 10], ["15 min", 15], ["30 min", 30]], 5, { apply: "locker" }),

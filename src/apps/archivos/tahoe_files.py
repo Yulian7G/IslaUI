@@ -85,6 +85,9 @@ try:        # el mismo lector de carátulas de Música de Isla (install.sh lo co
     import musica_biblioteca as biblioteca_musica
 except ImportError:
     biblioteca_musica = None
+# el menú de IslaUI: instalada, está al lado; en el código fuente, con los scripts de la isla
+sys.path.append(os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../plasmoide/contents/scripts")))
+import menu_isla  # noqa: E402
 
 XDG_DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
 XDG_CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
@@ -591,6 +594,15 @@ def cristal_glass_default():
 
 
 # ════════════════════════════════════════════════════════════════════ tema
+def tinta_menu():
+    return QColor("#f2f2f4") if S.theme.dark else QColor("#1d1d1f")
+
+
+def cristal_menu(ventana, zona, radio):
+    if S.kwin and S.kwin.ok:
+        S.kwin.apply(ventana, zona, radio, S.theme.is_glass)
+
+
 class Theme:
     def __init__(self, dark, accent, glass=None):
         self.dark = dark
@@ -701,6 +713,9 @@ class Theme:
         mb = QColor(50, 50, 54) if self.dark else QColor(250, 250, 252)
         mb.setAlpha(self.menu_alpha)
         menu_bg_m = css(mb)
+        if mb.alpha() < 250:        # los menús de Isla dejan ver más el desenfoque
+            mb.setAlpha(int(mb.alpha() * 0.66))
+        menu_bg_isla = css(mb)
         menu_qss = f"""
 QMenu {{ background: {menu_bg_m}; color: {txt}; border: 1px solid {gb}; border-radius: 11px; padding: 5px 0; }}
 QMenu::item {{ padding: 4px 26px 4px 24px; margin: 0 5px; border-radius: 6px; background: transparent; }}
@@ -709,6 +724,7 @@ QMenu::item:disabled {{ color: {css(self.tertiary)}; }}
 QMenu::separator {{ height: 1px; background: {sep}; margin: 5px 12px; }}
 QMenu::icon {{ padding-left: 8px; }}
 QMenu::right-arrow {{ width: 8px; height: 8px; }}
+QMenu#IslaMenu {{ background: {menu_bg_isla}; border-radius: 20px; padding: 0; }}
 """
         return f"""
 QToolTip {{ background: {menu_bg}; color: {txt}; border: 1px solid {gb}; border-radius: 6px; padding: 4px 7px; }}
@@ -2555,7 +2571,8 @@ class GlassMenus(QObject):
     def blur(m):
         try:
             if not sip.isdeleted(m) and S.kwin and S.kwin.ok and m.windowHandle() is not None:
-                S.kwin.apply(m.windowHandle(), m.rect().adjusted(1, 1, -1, -1), 10, S.theme.is_glass)
+                S.kwin.apply(m.windowHandle(), m.rect().adjusted(1, 1, -1, -1),
+                             20 if m.objectName() == "IslaMenu" else 10, S.theme.is_glass)
         except RuntimeError:
             pass
 
@@ -4699,7 +4716,28 @@ class BrowserPane(QWidget):
             if p and p not in paths:
                 paths = [p]
         menu = self.win.item_menu(self, paths) if paths else self.win.background_menu(self)
-        menu.exec(view.viewport().mapToGlobal(pos))
+        K = self.win.A
+        if not paths:
+            enCarpeta = self.mode == "dir" and not self.in_trash()
+            fichas = [("Carpeta", "carpeta", "#2f7bff", K["new_folder"].trigger, enCarpeta),
+                      ("Pestaña", "pestana", "#8a4be8", K["new_tab"].trigger),
+                      ("Terminal", "terminal", "#2e9d6a", K["terminal"].trigger),
+                      ("Info", "info", "#5a6478", lambda: InfoDialog.show_for(self.path, self.win), enCarpeta)]
+            sin = ["terminal"] + (["new_folder"] if enCarpeta else [])
+            for a in menu.actions():
+                if enCarpeta and a.text() == "Obtener información":
+                    menu.removeAction(a)
+        else:
+            enPapelera = self.in_trash() and all(os.path.dirname(p) == TRASH_FILES for p in paths)
+            fichas = [("Abrir", "abrir", "#2f7bff", K["open"].trigger),
+                      ("Renombrar", "lapiz", "#8a4be8", K["rename"].trigger, K["rename"].isEnabled()),
+                      ("Info", "info", "#5a6478", K["info"].trigger),
+                      (("Eliminar", "basura", "#e5484d", K["delete"].trigger) if enPapelera else
+                       ("Papelera", "basura", "#e5484d", K["trash"].trigger))]
+            sin = ["open", "rename", "info", "delete" if enPapelera else "trash"]
+        for k in sin:
+            menu.removeAction(K[k])
+        menu_isla.mostrar(menu, fichas, view.viewport().mapToGlobal(pos), tinta_menu(), cristal_menu)
 
     # ── operaciones
     def in_trash(self):
@@ -5330,7 +5368,15 @@ class Sidebar(QListWidget):
             m.addSeparator()
             m.addAction("Obtener información", lambda: InfoDialog.show_for(d["path"], self.win))
             m.addAction("Abrir terminal aquí", lambda: open_terminal(d["path"]))
-        m.exec(self.viewport().mapToGlobal(pos))
+        ruta = d.get("path")
+        fichas = [("Abrir", "abrir", "#2f7bff", lambda: self.activate(d, pane)),
+                  ("Pestaña", "pestana", "#8a4be8", lambda: self.win.new_tab(ruta), bool(ruta)),
+                  ("Ventana", "ventana", "#e0489c", lambda: S.new_window([ruta]), bool(ruta)),
+                  ("Info", "info", "#5a6478", lambda: InfoDialog.show_for(ruta, self.win), bool(ruta) and os.path.exists(ruta))]
+        for a in m.actions():
+            if a.text() in ("Abrir", "Abrir en una pestaña nueva", "Abrir en una ventana nueva", "Obtener información"):
+                m.removeAction(a)
+        menu_isla.mostrar(m, fichas, self.viewport().mapToGlobal(pos), tinta_menu(), cristal_menu)
 
     def add_favorite(self, path, before=None):
         fav = self.favorites()

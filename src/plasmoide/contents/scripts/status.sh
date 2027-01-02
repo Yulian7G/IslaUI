@@ -25,7 +25,11 @@ else
 fi
 echo "whw=${whw:-0}"
 echo "wifi=$(timeout 2 nmcli -t radio wifi 2>/dev/null)"
-echo "ssid=$(timeout 3 nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | grep '^yes' | head -n1 | cut -d: -f2-)"
+# la lista guardada (--rescan no): volver a buscar redes tardaba más de lo que se espera y el nombre llegaba vacío
+ssid=$(timeout 3 nmcli -t -f ACTIVE,SSID dev wifi list --rescan no 2>/dev/null | grep '^yes' | head -n1 | cut -d: -f2- | sed 's/\\:/:/g')
+# si aun así no sale, el nombre de la conexión
+[ -n "$ssid" ] || ssid=$(printf '%s\n' "$devs" | awk -F: '$2=="wifi" && $3 ~ /^connected/{print $4; exit}')
+echo "ssid=$ssid"
 echo "ehw=${ehw:-0}"
 echo "est=$([ -n "$econn" ] && echo connected || echo disconnected)"
 echo "eth=$edev"

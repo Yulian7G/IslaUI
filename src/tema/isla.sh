@@ -88,11 +88,19 @@ install_icons() {
     } > "$dir/index.theme"
 }
 
+gtk_css_limpiar() { [ ! -f "$1" ] || sed -i --follow-symlinks "/^@import 'isla.css';$/d" "$1" || true; }
 # semáforo en las apps GTK (no pasan por la barra de KWin)
 gtk_css() {
     local v f
     for v in gtk-3.0 gtk-4.0; do
-        mkdir -p "$cfg/$v"; f="$cfg/$v/gtk.css"; touch "$f"
+        mkdir -p "$cfg/$v"; f="$cfg/$v/gtk.css"
+        # muchos temas ponen aquí un enlace a su carpeta: se aparta y se importa, para no escribir dentro del tema
+        if [ -L "$f" ]; then
+            gtk_css_limpiar "$f"      # versiones anteriores sí escribían
+            mv -f "$f" "$f.isla-enlace"
+            [ ! -e "$f.isla-enlace" ] || echo "@import 'gtk.css.isla-enlace';" > "$f"
+        fi
+        touch "$f"
         if [ $v = gtk-3.0 ]; then cp "$here/gtk/isla-gtk3.css" "$cfg/$v/isla.css"
         else cp "$here/gtk/isla-gtk.css" "$cfg/$v/isla.css"; fi
         grep -qF "@import 'isla.css';" "$f" || { { echo "@import 'isla.css';"; cat "$f"; } > "$f.isla" && cat "$f.isla" > "$f"; rm -f "$f.isla"; }
@@ -138,9 +146,10 @@ arranque_instalar() {
     build=$(mktemp -d)
     { cmake -S "$here/arranque" -B "$build" -DCMAKE_BUILD_TYPE=Release && cmake --build "$build"; } >/dev/null || { rm -rf "${build:?}"; return 1; }
     mkdir -p "$dest/images" "$(dirname "$unit")"
-    rm -f "$dest/islaui-arranque"
-    cp "$build/islaui-arranque" "$here/arranque/Arranque.qml" "$here/arranque/Escena.qml" "$dest/"
+    rm -f "$dest/islaui-arranque" "$dest/Despedida.qml"
+    cp "$build/islaui-arranque" "$here/arranque/Arranque.qml" "$here/arranque/Escena.qml" "$here/arranque/Cubierta.qml" "$here/../bloqueo/files/Adios.qml" "$dest/"
     cp "$here"/arranque/images/* "$dest/images/"
+    cp "$here"/arranque/sounds/*.ogg "$dest/"
     rm -rf "${build:?}"
     sed "s#@BIN@#\"$dest/islaui-arranque\"#" "$here/arranque/islaui-arranque.service" > "$unit"
     systemctl --user daemon-reload && systemctl --user enable islaui-arranque.service
@@ -149,7 +158,8 @@ marca() {
     mkdir -p "$data/icons/hicolor/scalable/apps" "$data/islaui" "$data/plasma/look-and-feel" "$(dirname "$marca_prev")"
     cp "$here/marca/islaui.svg" "$data/icons/hicolor/scalable/apps/islaui.svg"
     cp "$here/marca/islaui.svg" "$data/islaui/islaui.svg"
-    set_key kcm-about-distrorc General LogoPath "$data/islaui/islaui.svg"
+    cp "$here/../plasmoide/contents/icons/marca/logo.png" "$data/islaui/logo.png"
+    set_key kcm-about-distrorc General LogoPath "$data/islaui/logo.png"
     set_key kcm-about-distrorc General Name IslaUI
     set_key kcm-about-distrorc General Version "$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$here/../plasmoide/metadata.json")"
     set_key kcm-about-distrorc General Variant "Basada en $(distro) y KDE Plasma"
@@ -159,10 +169,13 @@ marca() {
         # la de Plasma se cierra al segundo: se apaga y sale la de IslaUI
         set_key ksplashrc KSplash Theme None
         set_key ksplashrc KSplash Engine none
+        # su sonido sustituye al de Plasma (se elige en Configuración)
+        python3 "$here/../plasmoide/contents/scripts/ajustes.py" sonidoinicio >/dev/null || true
     else
         echo "No se pudo preparar la pantalla propia; se usa la versión básica."
         cp -r "$here/marca/org.islaui.desktop" "$data/plasma/look-and-feel/"
         cp "$here/arranque/Escena.qml" "$data/plasma/look-and-feel/org.islaui.desktop/contents/splash/"
+        mkdir -p "$data/plasma/look-and-feel/org.islaui.desktop/contents/splash/images"
         cp "$here"/arranque/images/* "$data/plasma/look-and-feel/org.islaui.desktop/contents/splash/images/"
         set_key ksplashrc KSplash Theme org.islaui.desktop
         set_key ksplashrc KSplash Engine KSplashQML
@@ -170,6 +183,7 @@ marca() {
 }
 marca_quitar() {
     local k t e
+    python3 "$here/../plasmoide/contents/scripts/ajustes.py" sonidoinicio quitar >/dev/null 2>&1 || true
     systemctl --user disable islaui-arranque.service 2>/dev/null || true
     rm -f "$cfg/systemd/user/islaui-arranque.service"
     if [ -e "$marca_prev" ]; then
@@ -179,7 +193,9 @@ marca_quitar() {
         for k in LogoPath Name Version Variant; do kwriteconfig6 --file kcm-about-distrorc --group General --key $k --delete; done
         rm -f "$marca_prev"
     fi
-    rm -rf "$data/plasma/look-and-feel/org.islaui.desktop" "$data/islaui" "$data/icons/hicolor/scalable/apps/islaui.svg"
+    # solo lo que puso «marca»: en esa carpeta también viven tus notas, tus listas y el estado del bloqueo
+    rm -rf "$data/plasma/look-and-feel/org.islaui.desktop" "$data/islaui/arranque"
+    rm -f "$data/islaui/islaui.svg" "$data/islaui/logo.png" "$data/icons/hicolor/scalable/apps/islaui.svg"
 }
 
 install_files() {
@@ -257,6 +273,7 @@ activar)
     # los Flatpak no tienen el estilo Isla dentro de su caja: sin esto, los de Qt Quick se cierran al abrir
     command -v flatpak >/dev/null && flatpak override --user --unset-env=QT_QUICK_CONTROLS_STYLE || true
     notify
+    ISLA_PLUGINS="$(plugins)" sh "$here/../menu/menu.sh" poner || echo "@@AVISO No se pudo instalar el menú del escritorio: sigue el de Plasma"
     reload_shell
     echo "Tema activado. Cierra sesión y vuelve a entrar para que las aplicaciones tomen los controles nuevos."
     ;;
@@ -281,6 +298,7 @@ chrome)
     echo "Listo. Cierra Chrome del todo, ábrelo de nuevo y en Configuración > Aspecto elige «Usar GTK»."
     ;;
 quitar)
+    ISLA_PLUGINS="$(plugins)" sh "$here/../menu/menu.sh" quitar
     marca_quitar
     if grep -qs "fastfetch de IslaUI" "$cfg/fastfetch/config.jsonc"; then
         rm -f "$cfg/fastfetch/config.jsonc"
@@ -291,12 +309,22 @@ quitar)
     chrome_remove
     for v in gtk-3.0 gtk-4.0; do
         rm -f "$cfg/$v/isla.css"
-        [ -f "$cfg/$v/gtk.css" ] && sed -i "/^@import 'isla.css';$/d" "$cfg/$v/gtk.css"
+        f="$cfg/$v/gtk.css"
+        gtk_css_limpiar "$f"
+        if [ -L "$f.isla-enlace" ]; then
+            # si después elegiste otro tema, manda ese; lo que añadiste a mano queda en gtk.css.isla-cambios
+            if [ -L "$f" ]; then rm -f "$f.isla-enlace"
+            else
+                [ ! -f "$f" ] || sed -i "/^@import 'gtk.css.isla-enlace';$/d" "$f"
+                [ ! -s "$f" ] || mv -f "$f" "$f.isla-cambios"
+                mv -f "$f.isla-enlace" "$f"
+            fi
+        fi
     done
     if [ -e "$bak" ]; then
         while IFS='|' read -r f g n v; do
             if [ "$n" = ColorScheme ]; then
-                plasma-apply-colorscheme "${v:-BreezeDark}" >/dev/null || true
+                plasma-apply-colorscheme "${v:-BreezeLight}" >/dev/null || true
             elif [ "$f" = plasmarc ]; then
                 plasma-apply-desktoptheme "${v:-default}" >/dev/null 2>&1 || true
             elif [ -n "$v" ]; then

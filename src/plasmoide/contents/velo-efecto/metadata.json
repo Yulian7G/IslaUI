@@ -1,0 +1,5 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": { "Id": "islaui_velo", "Name": "IslaUI · Fondo del centro de control", "Category": "Appearance", "EnabledByDefault": false, "License": "GPL" },
+    "X-Plasma-API": "javascript"
+}

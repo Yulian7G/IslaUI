@@ -8,9 +8,9 @@ cfg = os.environ.get("XDG_CONFIG_HOME") or home + "/.config"
 data = os.environ.get("XDG_DATA_HOME") or home + "/.local/share"
 FILE = cfg + "/islaui/ajustes.json"
 MARCA = data + "/islaui/aviso-version.json"     # la última versión vista (avisos.py)
-BASE = {"dockTamano": 52, "dockZoom": 0.55, "dockCristal": 0.30, "acento": "", "apariencia": "oscuro", "animaciones": "isla",
-        "botones": "izquierda", "claroDesde": 7, "claroHasta": 19, "repo": "Yulian7G/IslaUI", "avisos": True, "stage": False, "stageTodas": False,
-        "capturas": True, "sonidos": True, "fotosVideos": True, "dockEsquivar": False, "esq_tl": "nada", "esq_tr": "nada", "esq_bl": "nada", "esq_br": "nada"}
+BASE = {"dockTamano": 52, "dockZoom": 0.55, "dockCristal": 0.30, "dockAnim": "salto", "dockEfecto": "onda", "dockIconos": True, "dockHover": "lupa", "acento": "", "apariencia": "oscuro", "animaciones": "isla",
+        "sonidoInicio": "isla", "antesSonidoInicio": "", "antesSonidoCierre": "", "antesSonidoCierreArchivo": "", "botones": "izquierda", "claroDesde": 7, "claroHasta": 19, "repo": "Yulian7G/IslaUI", "avisos": True, "avisoDispositivos": True, "stage": False, "stageTodas": False, "ccClasico": False, "ccAnimaciones": True, "ccIconos": True, "mar": "fluido", "unidades": "metrico",
+        "capturas": True, "sonidos": True, "fotosVideos": True, "dockEsquivar": False, "dockFijo": False, "esq_tl": "nada", "esq_tr": "nada", "esq_bl": "nada", "esq_br": "nada"}
 # ---------- rendimiento ----------
 OPCIONES = ("ahorro", "blurSuave", "animRapidas", "fondosQuietos", "sinBlur")
 PERFILES = {"completo": (), "equilibrado": ("ahorro", "fondosQuietos"), "ligero": OPCIONES}
@@ -58,6 +58,36 @@ def poner_kde(o, activo, marca, archivo, grupo, clave, valor):
         run(*base, valor)
     elif o[marca]:
         run(*base, "--delete") if o[marca] == "-" else run(*base, o[marca])
+        o[marca] = ""
+
+def sonido_inicio(o, quitar=False):
+    """Sonidos de entrar y salir. Los de IslaUI los tocan sus pantallas (la de inicio y el menú de apagado) y el de
+    Plasma se calla: un aviso de salida solo con sonido hace que Plasma espere unos segundos antes de cerrar.
+    Con «plasma» o al desinstalar vuelve todo como estaba."""
+    puede = not quitar and os.path.isdir(data + "/islaui/arranque") and bool(shutil.which("pw-play") or shutil.which("paplay"))
+    modo = o["sonidoInicio"] if puede else "plasma"
+    plasma_evento(o, "startkde", "Action", "antesSonidoInicio", None if modo == "plasma" else "")
+    # sin el menú de IslaUI, el de entrada sigue siendo el suyo pero al salir se queda el de Plasma
+    salida = None if modo == "isla" and not os.path.isdir(data + "/islaui/bloqueo") else {"isla": "", "no": ""}.get(modo)
+    plasma_evento(o, "exitkde", "Action", "antesSonidoCierre", salida)
+    plasma_evento(o, "exitkde", "Sound", "antesSonidoCierreArchivo", None)
+
+def plasma_evento(o, evento, clave, marca, valor):
+    """Pone un valor en los avisos de Plasma guardando el que tenías; con None lo devuelve."""
+    archivo, grupo = "plasma_workspace.notifyrc", "Event/" + evento
+    base = ["kwriteconfig6", "--file", archivo, "--group", grupo, "--key", clave]
+    if valor is not None:
+        if not o[marca]:
+            c = configparser.ConfigParser(interpolation=None, strict=False)
+            c.optionxform = str
+            try:
+                c.read(cfg + "/" + archivo, encoding="utf-8")
+            except (configparser.Error, UnicodeError):
+                pass
+            o[marca] = "=" + c.get(grupo, clave) if c.has_option(grupo, clave) else "-"
+        run(*base, valor)
+    elif o[marca]:
+        run(*base, "--delete") if o[marca] == "-" else run(*base, o[marca][1:])
         o[marca] = ""
 
 def betterblur(orden=None):
@@ -408,7 +438,7 @@ def avance():
     return e
 
 def out(o, **extra):
-    print(json.dumps({**o, "ventanas": glass(), "version": version(), "en_beta": en_beta(), "tema": themed(),
+    print(json.dumps({**o, "ventanas": glass(), "version": version(), "en_beta": en_beta(), "tema": themed(), "arranque": os.path.isdir(data + "/islaui/arranque"),
                       "bloqueo": os.path.isdir(data + "/islaui/bloqueo"), **extra}))
 
 def main():
@@ -425,7 +455,14 @@ def main():
             script = data + "/islaui/bloqueo/bloqueo.sh"
             if value == "0" and os.path.exists(script):
                 run("bash", script, "quitar")
-        elif key in ("stage", "stageTodas", "capturas", "sonidos", "fotosVideos", "avisos", "dockEsquivar") + OPCIONES:
+        elif key == "mar" and value in ("fluido", "ahorro", "quieto"):
+            o[key] = value
+            # se guarda en el fondo de cada escritorio, lo tenga puesto o no
+            plasma("for (const d of desktops()) { d.currentConfigGroup = ['Wallpaper', 'org.local.isla.mar', 'General']; "
+                   "d.writeConfig('movimiento', '" + value + "'); d.reloadConfig(); }")
+        elif key == "unidades" and value in ("metrico", "ingles"):
+            o[key] = value
+        elif key in ("ccClasico", "ccAnimaciones", "ccIconos", "stage", "stageTodas", "capturas", "sonidos", "fotosVideos", "avisos", "avisoDispositivos", "dockEsquivar", "dockFijo", "dockIconos") + OPCIONES:
             o[key] = value == "1"
             if key == "capturas" and value != "1":
                 run("python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "capturas.py"), "off")
@@ -438,6 +475,15 @@ def main():
         elif key == "acento" and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
             o[key] = value
             run("plasma-apply-colorscheme", "--accent-color", value)
+        elif key == "dockAnim" and value in ("brincos", "flotar", "salto", "gelatina"):
+            o[key] = value
+        elif key == "dockEfecto" and value in ("onda", "destello", "nada"):
+            o[key] = value
+        elif key == "sonidoInicio" and value in ("isla", "plasma", "no"):
+            o[key] = value
+            sonido_inicio(o)
+        elif key == "dockHover" and value in ("lupa", "ola", "vivo", "luz"):
+            o[key] = value
         elif key == "apariencia" and value in ("oscuro", "claro", "auto"):
             o[key] = value
         elif key == "animaciones" and value in ("isla", "plasma"):
@@ -460,6 +506,10 @@ def main():
         o.update({k: k in PERFILES[sys.argv[2]] for k in OPCIONES})
         o["perfilElegido"] = True
         rendimiento(o)
+        save(o)
+        out(o)
+    elif what == "sonidoinicio":
+        sonido_inicio(o, sys.argv[2:] == ["quitar"])
         save(o)
         out(o)
     elif what == "betterblur" and len(sys.argv) == 3:

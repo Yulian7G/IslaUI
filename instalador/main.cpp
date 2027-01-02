@@ -21,6 +21,7 @@ class Motor : public QObject
     Q_OBJECT
     Q_PROPERTY(bool hayChrome READ hayChrome CONSTANT)
     Q_PROPERTY(bool instalado READ instalado CONSTANT)
+    Q_PROPERTY(bool tieneVoz READ tieneVoz CONSTANT)
     Q_PROPERTY(QString sistema READ sistema CONSTANT)
     Q_PROPERTY(QString distro READ distro CONSTANT)
     Q_PROPERTY(QString actualizar READ actualizar CONSTANT)
@@ -46,6 +47,10 @@ public:
         const QString conf = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
         return QFile::exists(datos + "/plasma/plasmoids/org.local.dynamicisland/metadata.json")
             || QFile::exists(conf + "/isla-tema/anterior") || QFile::exists(conf + "/isla-tema/splash-anterior");
+    }
+    bool tieneVoz() const
+    {
+        return QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/islaui/voz/habla");
     }
     QString sistema() const { return qEnvironmentVariable("ISLAUI_SISTEMA", "Fedora"); }
     QString distro() const { return qEnvironmentVariable("ISLAUI_DISTRO", "Linux"); }
@@ -100,7 +105,7 @@ int main(int argc, char **argv)
     app.setApplicationName("islaui-setup");
     app.setDesktopFileName("org.islaui.instalador");
     const QString dir = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral(".");
-    app.setWindowIcon(QIcon(dir + "/instalador/islaui.svg"));
+    app.setWindowIcon(QIcon(dir + "/instalador/logo.png"));
     Motor motor(dir);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("motor", &motor);

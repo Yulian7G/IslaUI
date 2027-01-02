@@ -259,14 +259,25 @@ Item {
 
             // MultiEffect viene con Qt: el desenfoque de Qt5Compat no está en todas las instalaciones,
             // y si falta, Plasma enseña su bloqueo de emergencia
+            readonly property bool conMar: config.islaFondo !== "propio" && marIsla.listo
+            MarIsla {
+                id: marIsla
+                anchors.fill: parent
+                visible: wallpaperLayer.conMar
+                claro: config.islaFondo === "claro"
+                animado: config.islaFondo !== "propio" && !lockScreenUi.softwareRendering
+            }
             MultiEffect {
                 id: wallpaperBlur
                 anchors.fill: parent
                 autoPaddingEnabled: false
                 blurEnabled: true
                 blurMax: 56
-                blur: wallpaperLayer.factor
-                Component.onCompleted: source = wallpaper
+                // el mar se desenfoca menos, para que se siga viendo moverse
+                blur: wallpaperLayer.factor * (wallpaperLayer.conMar ? 0.45 : 1)
+                property Item papel: null
+                Component.onCompleted: papel = wallpaper
+                source: wallpaperLayer.conMar ? marIsla : papel
             }
             // Degradado suave arriba y abajo para que el reloj y el campo se lean sobre cualquier fondo
             Rectangle {
@@ -334,6 +345,7 @@ Item {
             dateText: es ? Qt.locale().toString(timeSource.dateTime, "dddd d 'de' MMMM")
                          : Qt.locale().toString(timeSource.dateTime, "dddd d MMMM")
             glassSource: wallpaperLayer
+            marca: wallpaperLayer.conMar
             batteryVisible: batteryControl.hasInternalBatteries
             batteryPercent: batteryControl.percent
             batteryCharging: batteryControl.pluggedIn && (batteryControl.state === BatteryControlModel.Charging || batteryControl.state === BatteryControlModel.FullyCharged)

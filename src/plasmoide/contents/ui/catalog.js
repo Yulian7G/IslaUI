@@ -1,53 +1,52 @@
 .pragma library
 // Cada widget y sus variantes: [nombre, ancho, alto]
 var kinds = [["clock", "Reloj"], ["calendar", "Calendario"], ["weather", "Clima"], ["battery", "Batería"],
-             ["music", "Música"], ["system", "Sistema"], ["photo", "Fotos"], ["progress", "Progreso"]]
+             ["music", "Música"], ["system", "Sistema"], ["photo", "Fotos"], ["progress", "Progreso"],
+             ["world", "Reloj mundial"], ["note", "Notas"], ["apps", "Accesos"], ["count", "Cuenta atrás"], ["moon", "Luna"]]
+// Tres formas que encajan entre sí en la rejilla: pequeño (158×158), barra (330×72) y grande
+// (330×158, o 330×330 el doble de alto)
 var variants = {
-    "clock": [["Digital", 328, 120], ["Analógico", 157, 157], ["Vertical", 157, 157]],
-    "calendar": [["Mes", 240, 232], ["Hoy", 157, 157]],
-    "weather": [["Clásico", 157, 157], ["Panorámico", 328, 157], ["Mínimo", 157, 72]],
-    "battery": [["Anillo", 157, 157], ["Barra", 328, 92]],
-    "music": [["Mediana", 328, 157], ["Grande", 328, 340], ["Pequeña", 157, 157]],
-    "system": [["Anillos", 328, 157], ["Memoria", 157, 157]],
-    "photo": [["Cuadrada", 200, 200], ["Panorámica", 328, 180]],
-    "progress": [["Año", 328, 110], ["Hoy", 157, 157]]
+    "clock": [["Digital", 330, 158], ["Analógico", 158, 158], ["Vertical", 158, 158]],
+    "calendar": [["Mes", 330, 330], ["Hoy", 158, 158]],
+    "weather": [["Clásico", 158, 158], ["Panorámico", 330, 158], ["Barra", 330, 72], ["Por horas", 330, 158], ["Semana", 330, 330]],
+    "battery": [["Anillo", 158, 158], ["Barra", 330, 72]],
+    "music": [["Mediana", 330, 158], ["Grande", 330, 330], ["Pequeña", 158, 158]],
+    "system": [["Anillos", 330, 158], ["Memoria", 158, 158], ["Disco", 330, 72]],
+    "photo": [["Cuadrada", 158, 158], ["Panorámica", 330, 158], ["Grande", 330, 330]],
+    "progress": [["Año", 330, 158], ["Hoy", 158, 158]],
+    "world": [["Ciudades", 330, 158], ["Una ciudad", 158, 158]],
+    "note": [["Cuadrada", 158, 158], ["Ancha", 330, 158]],
+    "apps": [["Barra", 330, 72], ["Cuadrícula", 158, 158]],
+    "count": [["Fin de semana", 158, 158], ["Año nuevo", 158, 158]],
+    "moon": [["Fase", 158, 158]],
+    // solo en el centro de control
+    "ccCal": [["Grande", 330, 330]], "ccWx": [["Grande", 330, 158]], "ccDev": [["Grande", 330, 158]]
+}
+// la variante de ese widget que mide justo eso (-1: no tiene)
+function variantFor(kind, w, h) {
+    var l = variants[kind] || []
+    for (var i = 0; i < l.length; i++) if (l[i][1] === w && l[i][2] === h) return i
+    return -1
+}
+// la siguiente variante; en una pila solo las de la misma medida
+function nextVariant(kind, v, stacked) {
+    var l = variants[kind] || variants.clock
+    for (var i = 1; i < l.length; i++) {
+        var j = (v + i) % l.length
+        if (!stacked || (l[j][1] === l[v][1] && l[j][2] === l[v][2])) return j
+    }
+    return v
+}
+// las tarjetas que se sueltan, con la medida de la pila que las recibe (null: alguna no la tiene)
+function fit(cards, w, h) {
+    var out = []
+    for (var i = 0; i < cards.length; i++) {
+        var c = cards[i], s = size(c.kind, c.v)
+        var v = s[0] === w && s[1] === h ? c.v : variantFor(c.kind, w, h)
+        if (v < 0) return null
+        out.push({ kind: c.kind, v: v, src: c.src || "" })
+    }
+    return out
 }
 function size(kind, v) { var l = variants[kind] || variants.clock; var x = l[v] || l[0]; return [x[1], x[2]] }
 function name(kind, v) { var l = variants[kind] || variants.clock; return (l[v] || l[0])[0] }
-
-// Imán al mover: bordes y centros con los demás widgets, separación fija entre vecinos y márgenes de la pantalla.
-// others: [{x, y, w, h}]. Devuelve la posición ajustada y dónde dibujar cada guía (-1 = ninguna)
-var GAP = 14, NEAR = 14
-function nearest(value, options) {
-    var best = null
-    options.forEach(function (o) {
-        var d = Math.abs(o[0] - value)
-        if (d <= NEAR && (best === null || d < best[0])) best = [d, o[0], o[1]]
-    })
-    return best === null ? [value, -1] : [Math.round(best[1]), Math.round(best[2])]
-}
-function snap(others, x, y, w, h, screenW) {
-    var xs = [[24, 24], [screenW - 24 - w, screenW - 24], [(screenW - w) / 2, screenW / 2]], ys = [[50, 50]]
-    others.forEach(function (o) {
-        xs.push([o.x, o.x], [o.x + o.w - w, o.x + o.w], [o.x + (o.w - w) / 2, o.x + o.w / 2],
-                [o.x + o.w + GAP, o.x + o.w + GAP], [o.x - GAP - w, o.x - GAP])
-        ys.push([o.y, o.y], [o.y + o.h - h, o.y + o.h], [o.y + (o.h - h) / 2, o.y + o.h / 2],
-                [o.y + o.h + GAP, o.y + o.h + GAP], [o.y - GAP - h, o.y - GAP])
-    })
-    var a = nearest(x, xs), b = nearest(y, ys)
-    return { x: a[0], y: b[0], gx: a[1], gy: b[1] }
-}
-// Imán al cambiar de tamaño: se ajusta a su tamaño normal o al borde o medida de otro widget
-function snapScale(others, x, y, bw, bh, k) {
-    var options = [[1, NEAR / bw]]
-    others.forEach(function (o) {
-        [(o.x + o.w - x) / bw, o.w / bw].forEach(function (v) { options.push([v, NEAR / bw]) });
-        [(o.y + o.h - y) / bh, o.h / bh].forEach(function (v) { options.push([v, NEAR / bh]) })
-    })
-    var best = k, dist = Infinity
-    options.forEach(function (o) {
-        var d = Math.abs(o[0] - k)
-        if (o[0] >= 0.6 && o[0] <= 2 && d <= o[1] && d < dist) { best = o[0]; dist = d }
-    })
-    return best
-}

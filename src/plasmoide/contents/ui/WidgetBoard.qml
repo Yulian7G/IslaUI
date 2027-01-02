@@ -1,5 +1,5 @@
-// Widgets del escritorio: solo los que tú pongas. «Editar widgets» permite añadirlos, moverlos,
-// cambiarles el tamaño y quitarlos. Mantener pulsado uno también entra a editar.
+// Widgets del escritorio: solo los que tú pongas. «Editar widgets» permite añadirlos, moverlos, cambiarles
+// la forma y quitarlos; caen en una rejilla y uno sobre otro hace una pila. Mantener pulsado uno también entra a editar.
 import QtQuick
 import "turno.js" as Turno
 import QtQml
@@ -8,6 +8,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.layershell as LayerShell
 import org.kde.plasma.plasma5support as P5Support
 import "catalog.js" as Cat
+import "rejilla.js" as Rej
 
 Item {
     id: board
@@ -24,11 +25,17 @@ Item {
         return out
     }
     property var sys: null
+    property var extra: null             // la nota y las ciudades, para sus widgets
     property string wall: ""             // tu fondo de pantalla: se ve desenfocado dentro de cada widget
     readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
     onDarkChanged: readWall()
     function readWall() { exec.connectSource("python3 " + q(scriptDir + "/widgets.py") + " fondo " + (dark ? "oscuro" : "claro") + " # " + Turno.s("widgetboard:29")) }
-    Timer { interval: 6000; repeat: true; running: items.count > 0 || board.editing; onTriggered: board.readWall() }
+    // cada pocos segundos solo se mira si cambió la configuración; el fondo se vuelve a leer únicamente entonces
+    property string wallStamp: ""
+    Timer {
+        interval: 6000; repeat: true; triggeredOnStart: true; running: items.count > 0 || board.editing
+        onTriggered: exec.connectSource("stat -c %Y \"${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc\" # " + Turno.s("widgetboard:sello"))
+    }
     property var photoSets: ({})         // origen -> rutas
     property var asked: ({})
     property int chooser: -1             // widget de fotos con el menú abierto
@@ -39,7 +46,9 @@ Item {
         exec.connectSource("python3 " + q(scriptDir + "/galeria.py") + " fotos " + q(Qt.btoa(src)) + " # " + Turno.s("widgetboard:38") + " k=" + encodeURIComponent(src))
     }
     function setSrc(i, src) {
-        items.setProperty(i, "src", src)
+        var c = pila(i), at = Math.min(items.get(i).at, c.length - 1)
+        c[at].src = src
+        items.setProperty(i, "cards", JSON.stringify(c))
         needPhotos(src, true)
         save()
     }
@@ -49,8 +58,10 @@ Item {
         exec.connectSource("kdialog --title 'Fotos del widget' " + (folder ? "--getexistingdirectory \"$(xdg-user-dir PICTURES)\"" : "--multiple --separate-output --getopenfilename \"$(xdg-user-dir PICTURES)\"") + " 2>/dev/null # " + (folder ? "carpeta " : "archivos ") + Turno.s("widgetboard:48"))
     }
     readonly property bool needSys: has("system") || editing
+    readonly property bool needExtra: has("note") || has("world") || editing
+    Timer { interval: 15000; repeat: true; triggeredOnStart: true; running: board.needExtra; onTriggered: exec.connectSource("python3 " + board.q(board.scriptDir + "/widgets.py") + " extra # " + Turno.s("widgetboard:extra")) }
     property int rev: 0
-    function has(kind) { var r = rev; for (var i = 0; i < items.count; i++) if (items.get(i).kind === kind) return true; return false }
+    function has(kind) { var r = rev; for (var i = 0; i < items.count; i++) if (pila(i).some(function (c) { return c.kind === kind })) return true; return false }
     Timer { interval: 4000; repeat: true; triggeredOnStart: true; running: board.needSys; onTriggered: exec.connectSource("python3 " + board.q(board.scriptDir + "/widgets.py") + " sys # " + Turno.s("widgetboard:53")) }
     onEditingChanged: { chooser = -1; moving = false; tucked = false; if (editing) { asked = ({}); needPhotos(""); readWall(); lift() } }
 
@@ -58,28 +69,99 @@ Item {
     property point bornFrom
     function q(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'" }
     function edit() { editing = true }
-    // primer hueco libre, lejos de IslaStage y por encima de la galería
-    function spot(bw, bh) {
-        var maxX = editor.width - bw - 20, maxY = Math.max(70, editor.height - 490 - bh)
-        for (var y = 70; y <= maxY; y += 24)
-            for (var x = 200; x <= maxX; x += 24) {
-                var free = true
-                for (var i = 0; i < items.count && free; i++) {
-                    var o = items.get(i), b = Cat.size(o.kind, o.v)
-                    if (x < o.px + b[0] * o.k + 14 && x + bw + 14 > o.px && y < o.py + b[1] * o.k + 14 && y + bh + 14 > o.py) free = false
-                }
-                if (free) return Qt.point(x, y)
-            }
-        return Qt.point(200 + (items.count % 6) * 30, 80 + (items.count % 6) * 30)
+    function pila(i) { return JSON.parse(items.get(i).cards) }
+    // la casilla que ocupa: la medida de la tarjeta que se ve
+    function box(i) {
+        var o = items.get(i), c = pila(i), t = c[Math.min(o.at, c.length - 1)], m = Cat.size(t.kind, t.v)
+        return { i: i, x: o.px, y: o.py, w: m[0], h: m[1] }
     }
-    function add(kind, v, k, from) {
-        var b = Cat.size(kind, v), p = spot(b[0] * k, b[1] * k)
+    function neighbours(skip) {
+        var out = []
+        for (var i = 0; i < items.count; i++) if (i !== skip) out.push(box(i))
+        return out
+    }
+    // la rejilla, centrada en la pantalla
+    readonly property var rej: {
+        var cols = Math.max(1, Math.floor((editor.width - 48 + Rej.G) / Rej.PX))
+        return { ox: Math.round((editor.width - (cols * Rej.PX - Rej.G)) / 2), oy: 50, w: editor.width, h: editor.height }
+    }
+    function nueva(cards, x, y, at) { items.append({ cards: JSON.stringify(cards), px: x, py: y, at: at || 0 }) }
+    function add(kind, v, from) {
+        var m = Cat.size(kind, v), p = Rej.libre(neighbours(-1), rej.ox + Rej.PX, rej.oy, m[0], m[1], rej)
+        if (!p) {   // pantalla llena: encima de uno que mida igual
+            for (var i = 0; i < items.count; i++) {
+                var b = box(i), c = pila(i)
+                if (b.w !== m[0] || b.h !== m[1]) continue
+                items.setProperty(i, "cards", JSON.stringify(c.concat([{ kind: kind, v: v, src: "" }]))); items.setProperty(i, "at", c.length)
+                if (kind === "photo") needPhotos("")
+                save(); return
+            }
+            return
+        }
         bornFrom = from || Qt.point(p.x, p.y)
         born = items.count
-        items.append({ kind: kind, v: v, src: "", px: p.x, py: p.y, k: k })
+        nueva([{ kind: kind, v: v, src: "" }], p.x, p.y)
         if (kind === "photo") needPhotos("")
         born = -1
         save()
+    }
+    function quitar(i) {
+        var c = pila(i), at = Math.min(items.get(i).at, c.length - 1)
+        c.splice(at, 1)
+        if (!c.length) items.remove(i)
+        else { items.setProperty(i, "cards", JSON.stringify(c)); items.setProperty(i, "at", 0) }
+        save()
+    }
+    function separar(i) {
+        var c = pila(i), at = Math.min(items.get(i).at, c.length - 1), una = c.splice(at, 1)[0]
+        items.setProperty(i, "cards", JSON.stringify(c)); items.setProperty(i, "at", 0)
+        var m = Cat.size(una.kind, una.v), yo = box(i), p = Rej.libre(neighbours(-1), yo.x, yo.y, m[0], m[1], rej)
+        if (!p) { c.splice(at, 0, una); items.setProperty(i, "cards", JSON.stringify(c)); items.setProperty(i, "at", at); return }
+        // sale volando de la pila (la misma entrada que al añadir)
+        if (puestos.itemAt(i)) puestos.itemAt(i).ceder()
+        bornFrom = Qt.point(yo.x, yo.y)
+        born = items.count
+        nueva([una], p.x, p.y)
+        born = -1
+        save()
+    }
+    function cambiarForma(i) {
+        var c = pila(i), at = Math.min(items.get(i).at, c.length - 1), o = neighbours(i), b = box(i), p = null, m
+        // la siguiente forma que quepa
+        for (var n = 0; n < Cat.variants[c[at].kind].length && !p; n++) {
+            c[at].v = Cat.nextVariant(c[at].kind, c[at].v, c.length > 1)
+            m = Cat.size(c[at].kind, c[at].v)
+            p = Rej.libre(o, b.x, b.y, m[0], m[1], rej)
+        }
+        if (!p) return
+        items.setProperty(i, "cards", JSON.stringify(c))
+        items.setProperty(i, "px", p.x); items.setProperty(i, "py", p.y)
+        save()
+    }
+    // mientras se arrastra: dónde caería
+    property var destino: null
+    property point origen               // de dónde salió, por si no hay dónde dejarlo
+    function apuntar(i, x, y) {
+        var b = box(i), s = Rej.soltar(neighbours(i), { x: x, y: y, w: b.w, h: b.h }, rej)
+        if (s.encima && Cat.fit(pila(i), s.encima.w, s.encima.h)) destino = { x: s.encima.x, y: s.encima.y, w: s.encima.w, h: s.encima.h, apila: s.encima.i }
+        else destino = s.sitio ? { x: s.sitio.x, y: s.sitio.y, w: b.w, h: b.h, apila: -1 } : { x: origen.x, y: origen.y, w: b.w, h: b.h, apila: -1 }
+    }
+    // devuelve la casilla donde queda
+    function dejar(i) {
+        var d = destino
+        destino = null
+        if (!d) return null
+        if (d.apila < 0) {
+            items.setProperty(i, "px", d.x); items.setProperty(i, "py", d.y)
+        } else {
+            var abajo = pila(d.apila), arriba = Cat.fit(pila(i), d.w, d.h)
+            items.setProperty(d.apila, "cards", JSON.stringify(abajo.concat(arriba)))
+            items.setProperty(d.apila, "at", abajo.length)
+            var queda = d.apila > i ? d.apila - 1 : d.apila
+            items.remove(i)
+            if (puestos.itemAt(queda)) puestos.itemAt(queda).recibir()
+        }
+        return d
     }
     // cuánto se corre cada widget para no quedar debajo de la columna de IslaStage
     readonly property int stageEdge: host ? host.stageEdge : 0
@@ -87,7 +169,7 @@ Item {
     onStageEdgeChanged: dodge()
     function dodge() {
         var out = [], list = [], i
-        for (i = 0; i < items.count; i++) { var o = items.get(i), b = Cat.size(o.kind, o.v); list.push({ i: i, x: o.px, y: o.py, w: b[0] * o.k, h: b[1] * o.k }) }
+        for (i = 0; i < items.count; i++) list.push(box(i))
         list.sort(function (a, c) { return a.x - c.x })
         var placed = []
         list.forEach(function (r) {
@@ -111,8 +193,7 @@ Item {
         if (tucked) { lifts = []; return }
         var gx = (editor.width - gallery.width) / 2, out = [], fixed = [], under = [], i
         for (i = 0; i < items.count; i++) {
-            var o = items.get(i), b = Cat.size(o.kind, o.v)
-            var r = { i: i, x: o.px, y: o.py, w: b[0] * o.k, h: b[1] * o.k }
+            var r = box(i)
             if (r.y + r.h > galleryTop - 8 && r.x + r.w > gx && r.x < gx + gallery.width) under.push(r)
             else fixed.push(r)
         }
@@ -130,32 +211,18 @@ Item {
         lifts = out
     }
     property bool moving: false          // arrastrando: la galería se aparta
-    property real guideX: -1             // líneas guía mientras un widget se alinea con otro
-    property real guideY: -1
-    function neighbours(skip) {
-        var out = []
-        for (var i = 0; i < items.count; i++) {
-            if (i === skip) continue
-            var o = items.get(i), b = Cat.size(o.kind, o.v)
-            out.push({ x: o.px, y: o.py, w: b[0] * o.k, h: b[1] * o.k })
-        }
-        return out
-    }
     property bool tucked: false          // plegada: hay un widget puesto donde ella estaba
     function under(x, y, w, h) {
         var gx = (editor.width - gallery.width) / 2
         return y + h > galleryTop - 8 && x + w > gx && x < gx + gallery.width
     }
     function anyUnder() {
-        for (var i = 0; i < items.count; i++) {
-            var o = items.get(i), b = Cat.size(o.kind, o.v)
-            if (under(o.px, o.py, b[0] * o.k, b[1] * o.k)) return true
-        }
+        for (var i = 0; i < items.count; i++) { var b = box(i); if (under(b.x, b.y, b.w, b.h)) return true }
         return false
     }
     function save() {
         var out = []
-        for (var i = 0; i < items.count; i++) { var w = items.get(i); out.push({ kind: w.kind, v: w.v, src: w.src, px: w.px, py: w.py, k: w.k }) }
+        for (var i = 0; i < items.count; i++) { var w = items.get(i); out.push({ px: w.px, py: w.py, at: w.at, c: pila(i) }) }
         rev++
         dodge()
         if (editing) lift()
@@ -167,7 +234,9 @@ Item {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)
+            if (source.indexOf("stat -c ") === 0) { var t = (data["stdout"] || "").trim(); if (t !== board.wallStamp) { board.wallStamp = t; board.readWall() } return }
             if (source.indexOf(" fondo ") >= 0) { var u = (data["stdout"] || "").trim(); if (u !== board.wall) board.wall = u; return }
+            if (source.indexOf(" extra ") >= 0) { try { board.extra = JSON.parse(data["stdout"]) } catch (e) { } return }
             if (source.indexOf(" sys ") >= 0) { try { board.sys = JSON.parse(data["stdout"]) } catch (e) { } return }
             if (source.indexOf(" fotos ") >= 0) {
                 var key = decodeURIComponent(source.slice(source.lastIndexOf(" k=") + 3))
@@ -185,12 +254,19 @@ Item {
             }
             if (source.indexOf(" get ") < 0 || board.loaded) return
             board.loaded = true
-            try {
-                JSON.parse(data["stdout"]).forEach(function (w) { items.append({ kind: String(w.kind), v: Number(w.v) || 0, src: String(w.src || ""), px: Number(w.px) || 0, py: Number(w.py) || 0, k: Number(w.k) || 1 }) })
-            } catch (e) { }
+            var lista = []
+            try { lista = JSON.parse(data["stdout"]) } catch (e) { }
+            lista.forEach(function (w) {
+                var c = w.c || [{ kind: String(w.kind), v: Number(w.v) || 0, src: String(w.src || "") }]
+                var t = c[Math.min(Number(w.at) || 0, c.length - 1)]
+                if (!t) return
+                var m = Cat.size(t.kind, t.v)
+                var p = Rej.libre(board.neighbours(-1), Number(w.px) || 0, Number(w.py) || 0, m[0], m[1], board.rej)
+                board.nueva(c, p ? p.x : Number(w.px) || 0, p ? p.y : Number(w.py) || 0, Number(w.at) || 0)
+            })
             board.rev++
             board.dodge()
-            for (var j = 0; j < items.count; j++) if (items.get(j).kind === "photo") board.needPhotos(items.get(j).src)
+            for (var j = 0; j < items.count; j++) board.pila(j).forEach(function (c) { if (c.kind === "photo") board.needPhotos(c.src) })
         }
     }
     Component.onCompleted: { exec.connectSource("python3 " + q(scriptDir + "/widgets.py") + " get # 0"); readWall() }
@@ -200,12 +276,10 @@ Item {
         model: items
         delegate: Window {
             id: w
-            required property string kind
-            required property int v
-            required property string src
+            required property string cards
+            required property int at
             required property real px
             required property real py
-            required property real k
             required property int index
             readonly property real goal: board.shifts[index] || 0
             // Sale un instante después: al encender IslaStage se crean las miniaturas y se minimizan
@@ -229,7 +303,9 @@ Item {
             property bool _sawPlaceholder: false
             visible: false
             function syncWidgetVisible() {
+                // en el modo de edición, al acabar de irse la ventana se quita del todo: ni cristal ni clics
                 var want = !editor.visible && !_remapping && board.host && board.host.targetScreen !== null
+                    && !(board.host.editandoPlasma === true && w.ida >= 0.999)
                 if (w.visible !== want) w.visible = want
             }
             function repinWidget() {
@@ -264,7 +340,10 @@ Item {
             }
             // Entrada y salida en cascada (al iniciar sesión y al cambiar de monitor)
             property bool listo: false
-            readonly property bool oculto: !listo || (!!board.host && board.host.mudando === true)
+            readonly property bool oculto: !listo || (!!board.host && (board.host.mudando === true || board.host.editandoPlasma === true))
+            onIdaChanged: if (ida >= 0.999) syncWidgetVisible()
+            readonly property bool apartado: !!board.host && board.host.editandoPlasma === true
+            onApartadoChanged: syncWidgetVisible()
             property real ida: oculto ? 1 : 0            // 0 = en su sitio, 1 = fuera
             Behavior on ida {
                 SequentialAnimation {
@@ -289,10 +368,19 @@ Item {
             LayerShell.Window.margins.top: w.py
             LayerShell.Window.exclusionZone: -1
             LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
-            MouseArea { anchors.fill: shown; onPressAndHold: board.edit() }
-            WidgetFace { id: shown; x: w.slack + Math.round(w.aside); scale: 1 - 0.22 * w.ida; transform: Translate { x: -w.slack * w.ida }
-                kind: w.kind; v: w.v; k: w.k; host: board.host; solid: !frost.ok; sys: board.sys; photos: board.photoSets[w.src] || []
-                wall: board.wall; screenW: editor.width; screenH: editor.height; at: Qt.point(Math.round(w.px + w.aside), w.py) }
+            Component {
+                id: caraW
+                WidgetFace {
+                    readonly property var card: parent ? parent.card : null
+                    kind: card ? card.kind : "clock"; v: card ? card.v : 0
+                    host: board.host; solid: !frost.ok; sys: board.sys; extra: board.extra; photos: card ? board.photoSets[card.src || ""] || [] : []
+                    wall: board.wall; screenW: editor.width; screenH: editor.height; at: Qt.point(Math.round(w.px + w.aside), w.py)
+                }
+            }
+            Pila { id: shown; x: w.slack + Math.round(w.aside); scale: 1 - 0.22 * w.ida; transform: Translate { x: -w.slack * w.ida }
+                cards: JSON.parse(w.cards); at: w.at; elegir: function (card) { return caraW }
+                enabled: !board.editing; onMantenido: board.edit()
+                onPasar: (n) => { items.setProperty(w.index, "at", n); board.save() } }
             NumberAnimation { id: appear; target: shown; property: "opacity"; from: 0.3; to: 1; duration: 320; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0.72, 0, 1, 1, 1] }
             Frost { id: frost; target: w.contentItem; running: w.visible; interval: settle.running || (w.ida !== 0 && w.ida !== 1) ? 16 : 100 }
         }
@@ -302,7 +390,6 @@ Item {
     property real reveal: editing ? 1 : 0
     Behavior on reveal { NumberAnimation { duration: board.editing ? 520 : 300; easing.type: Easing.BezierSpline; easing.bezierCurve: board.editing ? [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] : [0.32, 0, 0.67, 0, 1, 1] } }
     property string filter: ""
-    property real size: 1
     Window {
         id: editor
         transientParent: null
@@ -329,16 +416,19 @@ Item {
         Rectangle { anchors.fill: parent; color: "black"; opacity: 0.18 * Math.min(1, board.reveal) }
 
         Repeater {
+            id: puestos
             model: items
             delegate: Item {
                 id: e
+                function recibir() { f.recibir() }
+                function ceder() { f.ceder() }
                 required property int index
-                required property string kind
-                required property int v
-                required property string src
+                required property string cards
+                required property int at
                 required property real px
                 required property real py
-                required property real k
+                readonly property var lista: JSON.parse(cards)
+                readonly property var card: f.card
                 property bool leaving: false
                 readonly property point up: board.lifts[index] || Qt.point(0, 0)
                 property bool dragged: false
@@ -353,7 +443,7 @@ Item {
                 opacity: leaving ? 0 : 1
                 Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.222, 0.12, 0.422, 0.173, 0.688, 0.227, 0.909, 0.28, 1.006, 0.347, 1.128, 0.413, 1.1, 0.48, 1.07, 0.56, 1.034, 0.64, 1, 0.72, 0.993, 0.813, 0.986, 0.907, 1, 1, 1] } }
                 Behavior on opacity { NumberAnimation { duration: 240 } }
-                Timer { id: gone; interval: 260; onTriggered: { items.remove(e.index); board.save() } }
+                Timer { id: gone; interval: 260; onTriggered: board.quitar(e.index) }
                 // el recién añadido vuela desde la galería hasta su sitio
                 Component.onCompleted: if (board.born === index) flyIn.start()
                 ParallelAnimation {
@@ -371,19 +461,30 @@ Item {
                     NumberAnimation { to: e.index % 2 ? -0.7 : 0.7; duration: 130 }
                     onRunningChanged: if (!running) e.rotation = 0
                 }
-                WidgetFace { id: f; kind: e.kind; v: e.v; k: e.k; host: board.host; solid: !glass.ok; sys: board.sys; photos: board.photoSets[e.src] || []
-                    wall: board.wall; screenW: editor.width; screenH: editor.height; at: Qt.point(e.x, e.y) }
+                Component {
+                    id: caraE
+                    WidgetFace {
+                        readonly property var card: parent ? parent.card : null
+                        kind: card ? card.kind : "clock"; v: card ? card.v : 0
+                        host: board.host; solid: !glass.ok; sys: board.sys; extra: board.extra; photos: card ? board.photoSets[card.src || ""] || [] : []
+                        wall: board.wall; screenW: editor.width; screenH: editor.height; at: Qt.point(e.x, e.y)
+                    }
+                }
+                Pila { id: f; cards: e.lista; at: e.at; elegir: function (card) { return caraE }
+                    onPasar: (n) => { items.setProperty(e.index, "at", n); board.save() } }
                 // mover
                 MouseArea {
                     id: move
                     anchors.fill: parent
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                     property point from
-                    property point at
+                    property point estaba
+                    onWheel: (w) => f.girar(w.angleDelta.y > 0 ? -1 : 1)
                     // se toma desde donde se ve (si estaba subido), para que no dé un salto
                     onPressed: (m) => {
                         from = mapToItem(editor.contentItem, m.x, m.y)
-                        at = Qt.point(Math.round(e.x), Math.round(e.y))
+                        estaba = Qt.point(Math.round(e.x), Math.round(e.y))
+                        board.origen = Qt.point(e.px, e.py)
                     }
                     onPositionChanged: (m) => {
                         var p = mapToItem(editor.contentItem, m.x, m.y)
@@ -391,28 +492,31 @@ Item {
                         if (!e.dragged && Math.abs(p.x - from.x) + Math.abs(p.y - from.y) < 5) return
                         e.dragged = true
                         board.moving = true
-                        var bw = e.width, bh = e.height
-                        var s = Cat.snap(board.neighbours(e.index), at.x + p.x - from.x, at.y + p.y - from.y, bw, bh, editor.width)
-                        board.guideX = s.gx; board.guideY = s.gy
-                        items.setProperty(e.index, "px", Math.round(Math.max(0, Math.min(editor.width - bw, s.x))))
-                        items.setProperty(e.index, "py", Math.round(Math.max(0, Math.min(editor.height - bh, s.y))))
+                        var x = Math.round(Math.max(0, Math.min(editor.width - e.width, estaba.x + p.x - from.x)))
+                        var y = Math.round(Math.max(0, Math.min(editor.height - e.height, estaba.y + p.y - from.y)))
+                        items.setProperty(e.index, "px", x)
+                        items.setProperty(e.index, "py", y)
+                        board.apuntar(e.index, x, y)
                     }
                     function drop() {
-                        board.guideX = -1; board.guideY = -1
                         if (!e.dragged) return
-                        // se queda donde lo sueltas: si es donde va la galería, ella se pliega
-                        if (board.under(e.px, e.py, e.width, e.height)) board.tucked = true
-                        else if (board.tucked && !board.anyUnder()) board.tucked = false
-                        board.moving = false
-                        board.save()
                         e.dragged = false
+                        board.moving = false
+                        var tabla = board, i = e.index, d = tabla.destino
+                        if (d) {
+                            // se queda donde lo sueltas: si es donde va la galería, ella se pliega
+                            if (tabla.under(d.x, d.y, d.w, d.h)) tabla.tucked = true
+                            else if (tabla.tucked && !tabla.anyUnder()) tabla.tucked = false
+                        }
+                        tabla.dejar(i)
+                        tabla.save()
                     }
                     onReleased: drop()
                     onCanceled: drop()
                 }
                 // elegir qué fotos muestra
                 Rectangle {
-                    visible: e.kind === "photo"
+                    visible: !!e.card && e.card.kind === "photo"
                     anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 10
                     width: 110; height: 30; radius: 15; color: "#e6101014"; border.width: 1; border.color: "#40ffffff"
                     Text { anchors.centerIn: parent; text: "Elegir fotos"; color: "white"; font.pixelSize: 12; font.weight: Font.DemiBold }
@@ -452,26 +556,36 @@ Item {
                     Rectangle { anchors.centerIn: parent; width: 12; height: 2; radius: 1; color: "#1c1c1e" }
                     MouseArea { anchors.fill: parent; onClicked: { e.leaving = true; gone.start() } }
                 }
-                // cambiar de tamaño
+                // otra forma
                 Rectangle {
+                    visible: !!e.card && Cat.nextVariant(e.card.kind, e.card.v, e.lista.length > 1) !== e.card.v
                     x: parent.width - 18; y: parent.height - 18; width: 28; height: 28; radius: 14; color: "#f2f2f4"
-                    Text { anchors.centerIn: parent; text: "\u2921"; color: "#1c1c1e"; font.pixelSize: 15; font.bold: true }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.SizeFDiagCursor; preventStealing: true
-                        onPositionChanged: (m) => {
-                            var p = mapToItem(editor.contentItem, m.x, m.y)
-                            var k = Math.max(0.6, Math.min(2, (p.x - e.x) / f.base[0]))
-                            k = Cat.snapScale(board.neighbours(e.index), e.px, e.py, f.base[0], f.base[1], k)
-                            items.setProperty(e.index, "k", Math.round(k * 1000) / 1000)
-                        }
-                        onReleased: board.save()
-                    }
+                    Text { anchors.centerIn: parent; text: "\u2194"; color: "#1c1c1e"; font.pixelSize: 15; font.bold: true }
+                    MouseArea { anchors.fill: parent; onClicked: board.cambiarForma(e.index) }
+                }
+                // sacar de la pila
+                Rectangle {
+                    visible: e.lista.length > 1
+                    anchors.right: parent.right; anchors.rightMargin: -8; y: -10
+                    width: 76; height: 28; radius: 14; color: "#f2f2f4"
+                    Text { anchors.centerIn: parent; text: "Separar"; color: "#1c1c1e"; font.pixelSize: 12; font.weight: Font.Bold }
+                    MouseArea { anchors.fill: parent; onClicked: board.separar(e.index) }
                 }
             }
         }
 
-        Rectangle { visible: board.guideX >= 0; x: board.guideX - 0.5; width: 1; height: parent.height; color: "#0a84ff"; z: 9 }
-        Rectangle { visible: board.guideY >= 0; y: board.guideY - 0.5; height: 1; width: parent.width; color: "#0a84ff"; z: 9 }
+        // la casilla donde va a caer; con borde grueso si se va a apilar
+        Rectangle {
+            visible: board.destino !== null
+            x: board.destino ? board.destino.x : 0; y: board.destino ? board.destino.y : 0
+            width: board.destino ? board.destino.w : 0; height: board.destino ? board.destino.h : 0
+            radius: 26; z: 7
+            readonly property bool apila: !!board.destino && board.destino.apila >= 0
+            color: Qt.alpha("#0a84ff", apila ? 0.30 : 0.10)
+            border.width: apila ? 3 : 2; border.color: "#0a84ff"
+            Behavior on x { NumberAnimation { duration: 140 } }
+            Behavior on y { NumberAnimation { duration: 140 } }
+        }
 
         Frost { id: glass; target: editor.contentItem; running: editor.visible; interval: 16 }
 
@@ -490,8 +604,12 @@ Item {
             MouseArea { anchors.fill: parent; onClicked: if (board.tucked) { board.tucked = false; board.lift() } }
 
             // barra lateral
+            Flickable {
+                x: 16; y: 18; width: 170; height: parent.height - 30; clip: true
+                contentHeight: categorias.height + 8; boundsBehavior: Flickable.StopAtBounds
             Column {
-                x: 16; y: 18; width: 170; spacing: 4
+                id: categorias
+                width: 170; spacing: 2
                 Text { text: "Widgets"; color: Kirigami.Theme.textColor; font.pixelSize: 20; font.weight: Font.Bold; leftPadding: 12; bottomPadding: 10 }
                 Repeater {
                     model: [["", "Todos"]].concat(board.names)
@@ -499,7 +617,7 @@ Item {
                         id: cat
                         required property var modelData
                         readonly property bool on: board.filter === modelData[0]
-                        width: 170; height: 32; radius: 16
+                        width: 170; height: 28; radius: 14
                         color: on ? "#0a84ff" : Qt.alpha(Kirigami.Theme.textColor, cm.containsMouse ? 0.10 : 0)
                         Behavior on color { ColorAnimation { duration: 180 } }
                         Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: cat.modelData[1]; color: cat.on ? "white" : Kirigami.Theme.textColor; font.pixelSize: 13; font.weight: cat.on ? Font.DemiBold : Font.Normal }
@@ -507,22 +625,13 @@ Item {
                     }
                 }
             }
+            }
             Rectangle { x: 200; y: 16; width: 1; height: parent.height - 32; color: Qt.alpha(Kirigami.Theme.textColor, 0.12) }
 
-            // tamaño y «Listo»
-            Row {
-                x: 220; y: 16; spacing: 6
-                Repeater {
-                    model: [["Pequeño", 0.8], ["Mediano", 1], ["Grande", 1.35]]
-                    delegate: Rectangle {
-                        required property var modelData
-                        readonly property bool on: board.size === modelData[1]
-                        width: 84; height: 30; radius: 15
-                        color: Qt.alpha(Kirigami.Theme.textColor, on ? 0.20 : (sm.containsMouse ? 0.11 : 0.05))
-                        Text { anchors.centerIn: parent; text: parent.modelData[0]; color: Kirigami.Theme.textColor; font.pixelSize: 12 }
-                        MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; onClicked: board.size = parent.modelData[1] }
-                    }
-                }
+            Text {
+                x: 220; y: 24
+                text: "Suelta uno sobre otro para hacer una pila"
+                color: Kirigami.Theme.textColor; opacity: 0.65; font.pixelSize: 12
             }
             // plegar o mostrar la galería
             Rectangle {
@@ -566,9 +675,9 @@ Item {
                             id: tile
                             required property var modelData
                             required property int index
-                            // el tamaño elegido es el del widget que se pone; la vista previa siempre cabe
+                            // la vista previa siempre cabe
                             readonly property real fit: board.filter === "" ? Math.min(0.66, 216 / modelData.w, 128 / modelData.h)
-                                                        : shelf.rowK * (board.size < 1 ? 0.86 : 1)
+                                                        : shelf.rowK
                             width: Math.max(board.filter === "" ? 150 : 118, modelData.w * fit)
                             height: board.filter === "" ? modelData.h * fit + 30 : shelf.rowH
                             opacity: 0
@@ -587,7 +696,7 @@ Item {
                                 id: preview
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 y: (tile.height - 30 - height) / 2
-                                kind: tile.modelData.kind; v: tile.modelData.v; k: tile.fit; host: board.host; solid: !glass.ok; sys: board.sys; photos: board.photoSets[""] || []
+                                kind: tile.modelData.kind; v: tile.modelData.v; k: tile.fit; host: board.host; solid: !glass.ok; sys: board.sys; extra: board.extra; photos: board.photoSets[""] || []
                                 scale: pick.pressed ? 0.94 : (pick.containsMouse ? 1.05 : 1)
                                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.222, 0.12, 0.422, 0.173, 0.688, 0.227, 0.909, 0.28, 1.006, 0.347, 1.128, 0.413, 1.1, 0.48, 1.07, 0.56, 1.034, 0.64, 1, 0.72, 0.993, 0.813, 0.986, 0.907, 1, 1, 1] } }
                             }
@@ -599,7 +708,7 @@ Item {
                             Text { y: parent.height - 22; width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: tile.modelData.title; color: Kirigami.Theme.textColor; font.pixelSize: 12; font.weight: Font.DemiBold }
                             MouseArea {
                                 id: pick; anchors.fill: parent; hoverEnabled: true
-                                onClicked: board.add(tile.modelData.kind, tile.modelData.v, board.size, preview.mapToItem(editor.contentItem, 0, 0))
+                                onClicked: board.add(tile.modelData.kind, tile.modelData.v, preview.mapToItem(editor.contentItem, 0, 0))
                             }
                         }
                     }

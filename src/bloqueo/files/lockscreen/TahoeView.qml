@@ -61,6 +61,7 @@ Item {
     // =====================================================================
     // Elemento (de LockScreenUi) que se muestra de fondo: el reloj lo usa para el efecto de cristal líquido
     property Item glassSource: null
+    property bool marca: false                  // con el mar de IslaUI, el reloj lleva sus colores
 
     Item {
         id: clockLayer
@@ -99,6 +100,17 @@ Item {
                 gradient: Gradient {
                     GradientStop { position: Math.max(0, Math.min(0.98, clockLayer.clockY / view.height)); color: Qt.rgba(1, 1, 1, 0.50) }
                     GradientStop { position: Math.max(0.01, Math.min(0.99, (clockLayer.clockY + gTexts.height) / view.height)); color: Qt.rgba(1, 1, 1, 0.16) }
+                }
+            }
+            Rectangle {                              // azul, lila y rosa de la 1.7
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width, 560 * view.u); height: parent.height
+                visible: view.marca
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#e65fa8ff" }
+                    GradientStop { position: 0.5; color: "#d0a07cff" }
+                    GradientStop { position: 1.0; color: "#e6f06ac4" }
                 }
             }
         }

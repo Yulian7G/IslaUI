@@ -214,7 +214,7 @@ Item {
             "overview": shortcut("Overview"),
             "showdesk": shortcut("Show Desktop"),
             "nextdesk": shortcut("Switch to Next Desktop"),
-            "wallpaper": "systemsettings kcm_wallpaper",
+            "wallpaper": sh('"$HOME/.local/bin/cristal-settings" fondo || systemsettings kcm_wallpaper'),
             "trash": "dolphin --new-window trash:/",
             "network": "dolphin --new-window remote:/",
             "help": "khelpcenter",
@@ -328,13 +328,14 @@ Item {
                 opacity: logoMa.containsMouse ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 140 } }
             }
-            Kirigami.Icon {
+            // la isla y la palmera del logo, de cristal: claro sobre barra oscura y al revés
+            Image {
                 anchors.centerIn: parent
-                width: 23; height: 23
-                roundToIconSize: false      // si no, se encoge al tamaño estándar de abajo (16 px)
-                source: Qt.resolvedUrl("../icons/islaui-symbolic.svg")
-                isMask: true
-                color: ab.fg
+                width: 24; height: 22
+                sourceSize: Qt.size(96, 88)
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                source: Qt.resolvedUrl(ab.fg.hslLightness > 0.5 ? "../icons/islaui-vidrio.svg" : "../icons/islaui-vidrio-claro.svg")
             }
             MouseArea {
                 id: logoMa

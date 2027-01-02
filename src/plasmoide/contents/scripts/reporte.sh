@@ -37,7 +37,7 @@ titulo() { printf '\n===== %s =====\n' "$1"; }
     titulo "Partes instaladas"
     cat "$data/islaui/partes" 2>/dev/null | tr '\n' ' '; echo
     titulo "Errores de Plasma (desde que encendiste)"
-    journalctl --user -u plasma-plasmashell -b --no-pager -o cat 2>/dev/null | grep -iE 'qml|islaui|dynamicisland|error|segfault|crash|fail' | tail -n 150
+    journalctl --user -u plasma-plasmashell -b --no-pager -o cat 2>/dev/null | grep -iE 'qml|islaui|dynamicisland|error|segfault|crash|fail' | grep -v 'already running' | tail -n 150
     titulo "Cierres inesperados"
     journalctl -b --no-pager -o cat 2>/dev/null | grep -E '(plasmashell|kwin_wayland).*(dumped core|segfault)' | tail -n 20
     titulo "Rescates"

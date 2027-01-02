@@ -7,6 +7,7 @@ import QtQuick.Shapes
 import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import "../scripts" as Isla
 
 Window {
     id: g
@@ -83,7 +84,7 @@ Window {
     function thumb(x) { return x.v ? url(x.t) : url(x.p) }
     function when(x) { return new Date(x.m * 1000) }
     function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1) }
-    function fecha(x, f) { return when(x).toLocaleDateString(Qt.locale(), f) }
+    function fecha(x, f) { return when(x).toLocaleDateString(Qt.locale("es_MX"), f) }
 
     // Ajustes de IslaUI: los videos se pueden dejar solo en su apartado
     readonly property bool withVideos: !(host && host.prefs && host.prefs.fotosVideos === false)
@@ -189,6 +190,29 @@ Window {
         var l = targets()
         l.forEach(function (p) { py("restaurar " + q(Qt.btoa(p))) })
         at = -1; picked = ({}); pickedCount = 0; picking = false
+    }
+    // clic derecho: sobre una foto, lo suyo; en el hueco, adónde ir
+    function menuFoto(desde, punto, x, indice, cara) {
+        var p = desde.mapToItem(menuIsla, punto.x, punto.y)
+        var ver = { t: "Abrir", g: "abrir", c: "#2f7bff", f: () => g.open(indice, cara) }
+        if (g.inTrash) menuIsla.abrir(p.x, p.y, [ver,
+            { t: "Restaurar", g: "actualizar", c: "#2e9d6a", f: () => g.py("restaurar " + g.q(Qt.btoa(x.p))) }], [])
+        else menuIsla.abrir(p.x, p.y, [ver,
+            { t: x.f ? "Quitar" : "Favorita", g: "corazon", c: "#e0489c", f: () => g.py("favorita " + g.q(Qt.btoa(x.p))) },
+            { t: "Enviar", g: "enviar", c: "#2e9d6a", f: () => { if (g.host) g.host.sendToPhone([g.url(x.p)]) } },
+            { t: "Papelera", g: "basura", c: "#e5484d", f: () => g.run("gio trash -- " + g.q(x.p)) }
+        ], [[{ t: "Seleccionar", f: () => { g.picking = true; g.pick(x.p) } },
+             { t: "Abrir con otra app", f: () => g.run("xdg-open " + g.q(x.p)) }]])
+    }
+    function menuGeneral(desde, punto) {
+        var p = desde.mapToItem(menuIsla, punto.x, punto.y)
+        var ir = (t, s) => ({ t: t, marcado: g.section === s, f: () => g.go(s) })
+        menuIsla.abrir(p.x, p.y, [
+            { t: "Biblioteca", g: "imagen", c: "#2f7bff", f: () => g.go("todas") },
+            { t: "Favoritas", g: "corazon", c: "#e0489c", f: () => g.go("fav") },
+            { t: "Videos", g: "video", c: "#8a4be8", f: () => g.go("videos") },
+            { t: "Actualizar", g: "actualizar", c: "#5a6478", f: () => g.reload() }
+        ], [[ir("Recientes", "recientes"), ir("Capturas", "capturas"), ir("Todos los álbumes", "albumes"), ir("Eliminadas", "papelera")]])
     }
     function open(i, item) {
         var f = item.mapToItem(viewer, 0, 0)
@@ -431,6 +455,7 @@ Window {
             clip: true
 
             NumberAnimation { id: enter; target: views; property: "opacity"; from: 0; to: 1; duration: 300 }
+            MouseArea { id: hueco; anchors.fill: parent; acceptedButtons: Qt.RightButton; onClicked: (m) => g.menuGeneral(hueco, m) }
             Item {
                 id: views
                 anchors.fill: parent
@@ -478,7 +503,9 @@ Window {
                         }
                         MouseArea {
                             id: tm; anchors.fill: parent; hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: (m) => {
+                                if (m.button === Qt.RightButton) { g.menuFoto(tm, m, tile.modelData, tile.index, face); return }
                                 if (g.picking || g.inTrash || (m.modifiers & Qt.ControlModifier)) { g.picking = !g.inTrash; g.pick(tile.modelData.p) }
                                 else g.open(tile.index, face)
                             }
@@ -926,7 +953,7 @@ Window {
                     Repeater {
                         model: !g.current ? [] : [
                             ["Nombre", g.current.p.split("/").pop()],
-                            ["Fecha", g.when(g.current).toLocaleString(Qt.locale(), "d MMM yyyy, h:mm ap")],
+                            ["Fecha", g.when(g.current).toLocaleString(Qt.locale("es_MX"), "d MMM yyyy, h:mm ap")],
                             ["Dimensiones", probe.status === Image.Ready ? probe.implicitWidth + " × " + probe.implicitHeight : "—"],
                             ["Tamaño", g.current.s > 1048576 ? (g.current.s / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(g.current.s / 1024)) + " KB"],
                             ["Carpeta", g.current.p.slice(0, g.current.p.lastIndexOf("/"))]]
@@ -951,4 +978,5 @@ Window {
     Borde { visible: !g.full; height: 5; width: parent.width - 40; x: 20; y: parent.height - 5; cursorShape: Qt.SizeVerCursor; lados: Qt.BottomEdge }
     Borde { visible: !g.full; width: 16; height: 16; x: parent.width - 16; y: parent.height - 16; cursorShape: Qt.SizeFDiagCursor; lados: Qt.RightEdge | Qt.BottomEdge }
     Borde { visible: !g.full; width: 16; height: 16; y: parent.height - 16; cursorShape: Qt.SizeBDiagCursor; lados: Qt.LeftEdge | Qt.BottomEdge }
+    Isla.MenuIsla { id: menuIsla; oscuro: Kirigami.Theme.backgroundColor.hslLightness < 0.5; detras: sheet }
 }

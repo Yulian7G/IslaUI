@@ -171,7 +171,9 @@ ApplicationWindow {
         }
     }
     function publicar() {
-        var est = win.sonando ? "Playing" : (usaGst ? win.gstEstado : (medio.playbackState === MediaPlayer.PausedState ? "Paused" : "Stopped"))
+        // se lee del reproductor, no de «sonando»: al cambiar de estado esa propiedad todavía puede tener el valor anterior
+        var e = medio.playbackState
+        var est = usaGst ? win.gstEstado : e === MediaPlayer.PlayingState ? "Playing" : e === MediaPlayer.PausedState ? "Paused" : "Stopped"
         Puente.publicar(JSON.stringify({ estado: est,
             cancion: actual ? Object.assign({}, actual, { d: Math.round(duracion) }) : null, n: serie, volumen: volumen, aleatorio: aleatorio, repetir: repetir }))
     }
@@ -506,18 +508,41 @@ ApplicationWindow {
         }
     }
 
-    // menú de una canción
-    Menu {
+    // menú de una canción, y el del fondo de la ventana
+    MenuIsla {
         id: menu
-        property var c: null
-        function para(cancion, boton) { c = cancion; popup(boton, 0, boton.height) }
-        MenuItem { text: "Sonar a continuación"; onTriggered: win.aContinuacion(menu.c) }
-        MenuItem { text: "Añadir a la cola"; onTriggered: win.alFinal(menu.c) }
-        MenuItem { text: menu.c && win.favs[menu.c.p] ? "Quitar de favoritos" : "Añadir a favoritos"; onTriggered: win.favorito(menu.c.p) }
-        MenuItem { text: "Añadir a una lista…"; onTriggered: elegirLista.para(menu.c) }
-        MenuItem { text: "Ver álbum"; onTriggered: { grande.abierta = false; win.ir("album", win.claveAlbum(menu.c)) } }
-        MenuItem { text: "Enviar con IslaDrop"; onTriggered: if (!Puente.compartir(menu.c.p)) win.avisar("No se pudo abrir IslaDrop. ¿Está la isla en marcha?") }
-        MenuItem { text: "Quitar de esta lista"; height: visible ? implicitHeight : 0; visible: win.vista === "lista"; onTriggered: win.quitarDeLista(win.detalle, menu.c.p) }
+        oscuro: win.oscuro
+        detras: marco
+        function para(c, desde, punto) {
+            var p = desde.mapToItem(menu, punto ? punto.x : 0, punto ? punto.y : desde.height)
+            abrir(p.x, p.y, [
+                { t: "Siguiente", g: "siguiente", c: "#2f7bff", f: () => win.aContinuacion(c) },
+                { t: "A la cola", g: "cola", c: "#8a4be8", f: () => win.alFinal(c) },
+                { t: win.favs[c.p] ? "Quitar" : "Favorita", g: "corazon", c: "#e0489c", f: () => win.favorito(c.p) },
+                { t: "Enviar", g: "enviar", c: "#2e9d6a", f: () => { if (!Puente.compartir(c.p)) win.avisar("No se pudo abrir IslaDrop. ¿Está la isla en marcha?") } }
+            ], [
+                [{ t: "Añadir a una lista…", f: () => elegirLista.para(c) },
+                 { t: "Ver álbum", f: () => { grande.abierta = false; win.ir("album", win.claveAlbum(c)) } }],
+                [{ t: "Quitar de esta lista", visible: win.vista === "lista", f: () => win.quitarDeLista(win.detalle, c.p) }]
+            ])
+        }
+        function general(x, y) {
+            var ver = (t, v) => ({ t: t, marcado: win.vista === v, f: () => win.ir(v) })
+            abrir(x, y, [
+                { t: win.sonando ? "Pausar" : "Reproducir", g: "play", c: "#2f7bff", f: () => win.alternar(), activo: !!win.actual },
+                { t: "Siguiente", g: "siguiente", c: "#8a4be8", f: () => win.siguiente(false), activo: !!win.actual },
+                { t: "Aleatorio", g: "aleatorio", c: "#e0489c", f: () => { if (win.canciones.length) win.tocarLista(win.canciones, 0, true) }, activo: win.canciones.length > 0 },
+                { t: "Buscar", g: "buscar", c: "#5a6478", f: () => campoBusca.forceActiveFocus() }
+            ], [
+                [ver("Canciones", "canciones"), ver("Álbumes", "albumes"), ver("Artistas", "artistas"), ver("Favoritas", "favoritos")],
+                [ver("Carpetas de música", "carpetas"), ver("Ecualizador", "ecualizador")]
+            ])
+        }
+    }
+    MouseArea {
+        anchors.fill: parent; z: -1
+        acceptedButtons: Qt.RightButton
+        onClicked: (m) => menu.general(m.x, m.y)
     }
     Popup {
         id: elegirLista
@@ -729,6 +754,7 @@ ApplicationWindow {
                             Redondo { d: win.iCora; relleno: !!win.favs[fila.modelData.p]; activo: relleno; icono: 16; opacity: relleno || fila.hovered || hovered ? 1 : 0; Accessible.name: "Favorito"; onClicked: win.favorito(fila.modelData.p) }
                             Label { Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight; text: fila.modelData.d ? win.tiempo(fila.modelData.d) : ""; color: win.sub; font.pixelSize: 13 }
                             Redondo { id: mas; d: "M5 10.5 A1.5 1.5 0 1 1 4.9 10.5 Z M12 10.5 A1.5 1.5 0 1 1 11.9 10.5 Z M19 10.5 A1.5 1.5 0 1 1 18.9 10.5 Z"; Accessible.name: "Más"; onClicked: menu.para(fila.modelData, mas) }
+                            TapHandler { acceptedButtons: Qt.RightButton; onTapped: (ev) => menu.para(fila.modelData, parent, ev.position) }
                         }
                     }
                 }

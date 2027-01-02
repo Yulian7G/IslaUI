@@ -1,6 +1,6 @@
 #!/bin/bash
 # Motor del instalador. Uso: motor.sh instalar <partes…> | motor.sh desinstalar
-# Partes: isla apps desenfoque tema bloqueo marca chrome barra panel
+# Partes: isla voz apps desenfoque tema bloqueo marca chrome barra panel
 export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc 2>/dev/null || echo 2)"   # compilar con todos los núcleos
 dir=$(cd "$(dirname "$0")/.." && pwd)
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -80,7 +80,7 @@ huella() {
     case "$1" in
     desenfoque) set -- src/plasmoide/contents/blur src/plasmoide/contents/scripts/instalar-desenfoque.sh ;;
     tema) set -- src/tema/barra src/tema/colores src/tema/estilo src/tema/gtk src/tema/iconos src/tema/iconos.py \
-            src/tema/konsole src/tema/plasma src/tema/qml src/tema/isla.sh ;;
+            src/tema/konsole src/tema/plasma src/tema/qml src/tema/isla.sh src/menu ;;
     marca) set -- src/tema/arranque src/tema/marca src/tema/fastfetch src/tema/isla.sh ;;
     bloqueo) set -- src/bloqueo ;;
     chrome) set -- src/tema/isla.sh ;;
@@ -125,7 +125,12 @@ instalar)
             python3 -B "$plasmoide/contents/scripts/convertir.py" menu poner || echo "@@AVISO No se pudo poner «Convertir» en el clic derecho"
             sh "$plasmoide/contents/scripts/notas.sh" poner || echo "@@AVISO No se pudo añadir Notas"
             sh "$plasmoide/contents/scripts/musica.sh" poner || echo "@@AVISO No se pudo añadir Música"
+            sh "$plasmoide/contents/scripts/reloj.sh" poner || echo "@@AVISO No se pudo añadir Reloj"
             sh "$dir/src/plasmoide/contents/scripts/spotlight-atajo.sh" poner || echo "@@AVISO No se pudo poner Faro en lugar de KRunner"
+            sh "$dir/src/plasmoide/contents/scripts/voz.sh" limpiar || true
+            ;;
+        voz)
+            paso "Voz natural del asistente (se descarga)"
             sh "$dir/src/plasmoide/contents/scripts/voz.sh" motor || echo "@@AVISO No se pudo preparar la voz del asistente"
             ;;
         apps)
@@ -211,12 +216,16 @@ desinstalar)
     python3 -B "$dir/src/plasmoide/contents/scripts/convertir.py" menu quitar || true
     sh "$dir/src/plasmoide/contents/scripts/notas.sh" quitar || true
     sh "$dir/src/plasmoide/contents/scripts/musica.sh" quitar || true
+    sh "$dir/src/plasmoide/contents/scripts/reloj.sh" quitar || true
     sh "$dir/src/apps/apps.sh" quitar || true
     python3 -B "$dir/src/plasmoide/contents/scripts/regla-ventanas.py" quitar todo || true
     plasma "desktops().forEach(function(d){ d.widgets('$id').forEach(function(w){ w.remove() }) })" || true
     kpackagetool6 -t Plasma/Applet -r $id || true
     rm -rf "$data/dynamic-island/blur"
     rm -f "$data/applications/org.islaui.instalador.desktop"
+    # lo que genera IslaUI; las notas, la música y el respaldo de ajustes son tuyos y se quedan
+    (cd "$data/islaui" 2>/dev/null && rm -rf huellas partes reporte.sh aviso-version.json novedades-pendientes.json spotlight-recientes.json)
+    rmdir "$data/islaui" 2>/dev/null || true
     paso "Recuperando tu panel"
     rc="$cfg/plasma-org.kde.plasma.desktop-appletsrc"
     copia="$cfg/dynamic-island/appletsrc.antes"

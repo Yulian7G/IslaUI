@@ -17,13 +17,14 @@ REGLAS = {
 # devolvía la ventana al monitor de antes; del sitio y el tamaño se encarga el script islaui-tamanos.
 RECORDAR = (("maximizehorizrule", "4"), ("maximizevertrule", "4"), ("types", "1"))
 APPS = {"notasapp": ("Notas", "org.islaui.notas"), "musica": ("Música", "org.islaui.musica"),
+        "reloj": ("Reloj", "org.islaui.reloj"),
         "archivos": ("Archivos de Isla", "tahoe-files"), "terminal": ("Terminal Isla", "terminal-isla"),
         "ajustes": ("Configuración de Isla", "io.github.cristal.settings")}
 for _id, (_nombre, _clase) in APPS.items():
     REGLAS["islaui-" + _id] = (_nombre, None, (("wmclass", _clase), ("wmclassmatch", "1")))
 
 # «quitar» a secas es apagar Faro o las apps: lo demás solo se va al desinstalar («quitar todo»)
-QUITAR = {"islaui-notas"} if sys.argv[2:] == ["notas"] else set(REGLAS) if sys.argv[2:] == ["todo"] else {"islaui-fotos"}
+QUITAR = {"islaui-notas"} if sys.argv[2:] == ["notas"] else {"islaui-reloj"} if sys.argv[2:] == ["reloj"] else set(REGLAS) if sys.argv[2:] == ["todo"] else {"islaui-fotos"}
 QUITANDO = sys.argv[1:2] == ["quitar"]
 CAMBIAN = QUITAR if QUITANDO else set(REGLAS)
 
@@ -76,7 +77,7 @@ def guion_tamanos():
     quitar = QUITANDO and sys.argv[2:] == ["todo"]
     if QUITANDO and not quitar:
         return
-    archivos = ("metadata.json", os.path.join("contents", "ui", "tamanos2.qml"))
+    archivos = ("metadata.json", os.path.join("contents", "ui", "tamanos3.qml"))
     cambia = quitar or not all(os.path.isfile(os.path.join(destino, a)) and
                                filecmp.cmp(os.path.join(origen, a), os.path.join(destino, a), False) for a in archivos)
     try:
@@ -85,9 +86,10 @@ def guion_tamanos():
         elif cambia:
             shutil.copytree(origen, destino, dirs_exist_ok=True)
             # cada versión lleva otro nombre: KWin guarda en memoria el archivo ya leído
-            viejo = os.path.join(destino, "contents", "ui", "main.qml")
-            if os.path.exists(viejo):
-                os.remove(viejo)
+            for n in ("main.qml", "tamanos2.qml"):
+                viejo = os.path.join(destino, "contents", "ui", n)
+                if os.path.exists(viejo):
+                    os.remove(viejo)
         llamar("kwriteconfig6", "--file", "kwinrc", "--group", "Plugins", "--key", "islaui-tamanosEnabled",
                "false" if quitar else "true")
     except OSError:

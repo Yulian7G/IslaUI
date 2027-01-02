@@ -27,5 +27,8 @@ if [ -x "$lint" ]; then
     r=$(find src instalador -name '*.qml' -exec "$lint" {} + 2>&1 | grep -i 'syntax\|Expected token')
     [ -z "$r" ] || { echo "$r" | head; mal=1; }
 fi
+# el menú de las apps en QML: Configuración se compila aparte y lleva su copia
+cmp -s src/plasmoide/contents/scripts/MenuIsla.qml src/apps/configuracion/qml/MenuIsla.qml || { echo "MenuIsla.qml: la copia de Configuración no es igual"; mal=1; }
+for f in pruebas/*.sh; do bash "$f" || mal=1; done
 [ "$mal" = 0 ] || { echo "Hay errores: no se genera el instalador."; exit 1; }
 echo "Verificación correcta"

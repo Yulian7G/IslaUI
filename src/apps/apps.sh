@@ -54,6 +54,7 @@ configuracion() {
 
 case "$1" in
 poner)
+    sh "$aqui/../fondos/fondos.sh" poner || mal=1
     if configuracion; then anclar "$conf.desktop" configuracion-en-dock; else mal=1; fi
     if (cd "$aqui/archivos" && bash install.sh); then anclar tahoe-files.desktop archivos-en-dock; else mal=1; fi
     if (cd "$aqui/terminal" && sh install.sh); then
@@ -69,6 +70,7 @@ poner)
     command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1
     ;;
 quitar)
+    sh "$aqui/../fondos/fondos.sh" quitar
     # cristalsettingsrc se conserva: guarda la opacidad que usa el tema
     rm -f "$HOME/.local/bin/cristal-settings" "$HOME/.local/share/applications/$conf.desktop" \
         "$HOME/.local/share/icons/hicolor/scalable/apps/islaui-configuracion.svg" "$data/islaui/configuracion.sello" "$data/islaui/configuracion.islaui"

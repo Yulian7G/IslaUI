@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="instalador/islaui.svg" width="130" alt="Logo de IslaUI">
+<img src="docs/iconos/isla.png" width="140" alt="Logo de IslaUI">
 
 # IslaUI
 
-### Tu escritorio Plasma, de cristal líquido
+### Transforma tu aburrido escritorio
 
-Una isla dinámica, un dock propio, centro de control y aplicaciones a juego para **KDE Plasma 6**.<br>
+Una isla dinámica, un dock propio, un centro de control a pantalla completa y aplicaciones a juego para **KDE Plasma 6**.<br>
 Creado por **Julian G**.
 
 ![KDE Plasma 6.3+](https://img.shields.io/badge/KDE_Plasma-6.3%2B-1d99f3?style=flat-square)
@@ -15,9 +15,9 @@ Creado por **Julian G**.
 
 ## [⬇ Descargar instalador.sh](https://github.com/Yulian7G/IslaUI/releases/latest/download/instalador.sh)
 
-[Instalar](#-instalar-en-3-pasos) · [Qué trae](#-qué-trae) · [Así se ve](#-así-se-ve) · [Requisitos](#-requisitos) · [Desinstalar](#-desinstalar) · [Privacidad](#-privacidad)
+[Instalar](#-instalar-en-3-pasos) · [Centro de control](#-centro-de-control) · [Qué trae](#-qué-trae) · [Así se ve](#-así-se-ve) · [Requisitos](#-requisitos) · [Desinstalar](#-desinstalar) · [Privacidad](#-privacidad)
 
-<img src="docs/escritorio.jpg" alt="El escritorio de IslaUI con barra, widgets y dock">
+<img src="docs/centro-de-control.jpg" alt="El centro de control de IslaUI: notificaciones, widgets y controles a pantalla completa">
 
 </div>
 
@@ -39,30 +39,44 @@ Puedes elegir qué partes instalar. Antes de instalar paquetes se te pregunta.
 
 **Para actualizar:** Configuración de Isla → Actualizaciones de IslaUI → Descargar e instalar.
 
+## 🎛️ Centro de control
+
+Se abre a pantalla completa, con el fondo desenfocado: las notificaciones a la izquierda, tus widgets al centro y los controles a la derecha.
+
+- **A tu manera:** cambia de sitio los controles, elige si cada uno es círculo o píldora y coloca los widgets donde quieras; suelta uno sobre otro para hacer una pila.
+- **Con vida:** cada control se posa en su sitio y cada icono hace su propio gesto.
+- **Sin salir de él:** datos y clave de tu Wi‑Fi, redes ocultas, compartir internet, aparatos Bluetooth con su batería, salida de sonido, volumen por aplicación, luz nocturna y grabación de pantalla.
+- **¿Prefieres el clásico?** En Configuración → IslaUI → Centro de control eliges entre el nuevo y la tarjeta bajo la barra, y puedes apagar las animaciones.
+
+<div align="center">
+<img src="docs/paneles.png" alt="Los paneles de Wi-Fi, Bluetooth y Sonido">
+</div>
+
 ## ✨ Qué trae
 
 ### El escritorio
 
-| | |
-|---|---|
-| 🏝️ **Isla dinámica** | Música, avisos, temporizadores y copias de archivos en una píldora |
-| 🎛️ **Centro de control** | Wi‑Fi, Bluetooth, brillo, volumen y batería a un clic |
-| 🚢 **Dock propio** | Rebote, ampliación, papelera y orden al arrastrar |
-| 🔦 **Faro** | El buscador de Isla: pulsa **Alt+Espacio** o empieza a escribir en el escritorio |
-| 🧩 **Widgets** | Reloj, calendario, clima, batería, música, fotos y más |
-| 🪟 **IslaStage y Mission Control** | Ordena tus ventanas y escritorios de un vistazo |
-| 💎 **Cristal líquido** | El mismo material en la barra, los menús y las ventanas |
+| | | |
+|:---:|---|---|
+| <img src="docs/iconos/isla.png" width="44" alt=""> | **Isla dinámica** | Música, avisos, temporizadores y copias de archivos en una píldora |
+| <img src="docs/iconos/faro.png" width="44" alt=""> | **Faro** | El buscador de Isla: pulsa **Alt+Espacio** o empieza a escribir en el escritorio |
+| <img src="docs/iconos/widgets.png" width="44" alt=""> | **Widgets** | Reloj, calendario, clima por horas y por semana, batería, música, fotos, reloj mundial, notas, accesos a apps, cuenta atrás, luna y más |
+| <img src="docs/iconos/stage.png" width="44" alt=""> | **IslaStage y Mission Control** | Ordena tus ventanas y escritorios de un vistazo, y deja varias a la vista a la vez |
+| <img src="docs/iconos/asistente.png" width="44" alt=""> | **Asistente** *(Beta)* | Le escribes y contesta en voz alta |
+
+Además: un **dock propio** con rebote, ampliación, papelera y orden al arrastrar, y el mismo **cristal líquido** en la barra, los menús y las ventanas.
 
 ### Las aplicaciones de Isla
 
-| | |
-|---|---|
-| 🎵 **Música** *(1.6)* | Portadas, listas, favoritos y vista de CD, con controles en la isla |
-| 📁 **Archivos** | Pestañas, vista previa y terminal |
-| 🖼️ **Fotos** | Álbumes, videos, capturas y editor |
-| ⚙️ **Configuración** | Los ajustes de Plasma y de IslaUI en una ventana de cristal |
-| ⌨️ **Terminal** | Pestañas, colores a elegir y cursor animado |
-| 📝 **Notas** *(1.6)* | Notas propias, o abre Google Keep u OneNote |
+| | | |
+|:---:|---|---|
+| <img src="docs/iconos/musica.png" width="44" alt=""> | **Música** | Portadas, listas, favoritos, ecualizador y vista de CD, con controles en la isla |
+| <img src="docs/iconos/archivos.png" width="44" alt=""> | **Archivos** | Pestañas, vista previa y terminal |
+| <img src="docs/iconos/fotos.png" width="44" alt=""> | **Fotos** | Álbumes, videos, capturas y editor |
+| <img src="docs/iconos/configuracion.png" width="44" alt=""> | **Configuración** | Los ajustes de Plasma y de IslaUI en una ventana de cristal |
+| <img src="docs/iconos/terminal.png" width="44" alt=""> | **Terminal** | Pestañas, colores a elegir y cursor animado |
+| <img src="docs/iconos/notas.png" width="44" alt=""> | **Notas** | Notas propias, o abre Google Keep u OneNote |
+| <img src="docs/iconos/reloj.png" width="44" alt=""> | **Reloj** | Reloj mundial, alarmas, cronómetro y temporizadores. Las alarmas no encienden ni despiertan el equipo |
 
 <details>
 <summary><b>Más funciones y cómo usarlas</b></summary>
@@ -71,11 +85,16 @@ Puedes elegir qué partes instalar. Antes de instalar paquetes se te pregunta.
 
 - **Capturas:** Win + Impr Pant. La imagen queda flotando: arrástrala, anótala, envíala o bórrala. Para copiar desde el editor hace falta `wl-clipboard`.
 - **IslaDrop:** envía archivos a tu teléfono soltándolos sobre la píldora. Necesita KDE Connect en los dos.
+- **Avisos de dispositivos:** al conectar o desconectar audífonos, bocinas, controles, mouse, teclado, o tu celular o laptop por KDE Connect, la píldora lo muestra con una animación y la batería. Se apagan en Configuración → Isla → Sistema.
 - **Temporizadores:** escribe `timer 10`, `timer 90 s` o `timer 1 h` en Faro.
 - **Portapapeles:** el botón junto a la búsqueda de Faro muestra el texto copiado.
-- **Convertir con clic derecho** *(1.6)*: imágenes a JPG o PNG y videos a MP4.
-- **Respaldo de ajustes** *(1.6)*: Configuración → IslaUI → Sistema.
-- **IslaStage:** Meta+Mayús+E o desde el Centro de control. Con varios monitores, elige en Configuración → IslaUI → Sistema si usa solo el de IslaUI o todos.
+- **Convertir con clic derecho**: imágenes a JPG o PNG y videos a MP4.
+- **Respaldo de ajustes**: Configuración → IslaUI → Sistema.
+- **Fondos propios:** un selector en Configuración → Fondo de pantalla. El mar animado puede ir fluido, en ahorro o quieto (Configuración → IslaUI → Rendimiento).
+- **Unidades del clima:** °C y km/h o °F y millas, en Configuración → IslaUI → Escritorio.
+- **Menú del escritorio**: clic derecho con accesos de IslaUI. Necesita el paquete de desarrollo de libplasma; sin él queda el menú de Plasma.
+- **Iconos con vida**: los de las apps de IslaUI se animan al abrirlas, y las apps de KDE tienen iconos nuevos.
+- **IslaStage:** Meta+Mayús+E o desde el Centro de control. Marca la casilla de una miniatura y esa ventana se queda junto a la que estás usando. Con varios monitores, elige en Configuración → IslaUI → Sistema si usa solo el de IslaUI o todos.
 - **Mission Control y esquinas activas:** Configuración → IslaUI → Escritorio. Si KWin ya usa una esquina, quítale ahí su acción en Preferencias del sistema.
 - **Bloqueo y apagado de cristal:** se eligen en el instalador. El bloqueo propio es experimental.
 - **Pantalla de arranque:** unos 5 segundos, un clic la salta. Para verla sin cerrar sesión: `~/.local/share/islaui/arranque/islaui-arranque`
@@ -91,23 +110,34 @@ Pulsa **Meta+Mayús+Espacio**, o **Ctrl+Intro** en Faro. Le escribes y contesta 
 
 - Sin inteligencia artificial: hora, clima, volumen, brillo, música y abrir aplicaciones.
 - Con inteligencia artificial, solo si la pides («pregúntale a la IA…» o «pregúntale a Gemini…»). Necesita tu propia clave de [Gemini](https://aistudio.google.com/apikey) o de la [API de OpenAI](https://platform.openai.com/api-keys), que se paga aparte de ChatGPT Plus.
+- Voz natural: es opcional, se marca en el instalador y ocupa unos 400 MB. Sin ella usa la voz del sistema.
 - Voz: di «voz de hombre», «voz de mujer», «voz local» o «no hables».
 - Música: «pon música de Zoé» reproduce en [Cider](https://cider.sh) (activa su API en Ajustes → Conectividad) o abre YouTube Music. Si Cider pide token: `python3 ~/.local/share/plasma/plasmoids/org.local.dynamicisland/contents/scripts/gemini.py setkey cider`
 
 </details>
 
-## 👀 Así se ve
+## 🖼️ Fondos propios
 
-![La isla con música y el centro de control](docs/isla-y-centro.jpg)
-
-| Faro | Archivos |
-|:---:|:---:|
-| ![Faro, el buscador de Isla](docs/faro.jpg) | ![Archivos de Isla](docs/archivos.jpg) |
-| **Configuración** | **Terminal** |
-| ![Configuración de Isla](docs/configuracion.jpg) | ![Terminal Isla](docs/terminal.jpg) |
+Hechos para IslaUI, en 4K. El mar también viene animado, oscuro o claro.
 
 <div align="center">
-<img src="docs/bienvenida.png" width="600" alt="Bienvenida del instalador">
+<img src="docs/fondos.png" alt="Los fondos de IslaUI: islas de cristal, faro, auroras y más">
+</div>
+
+## 👀 Así se ve
+
+<div align="center">
+<img src="docs/escritorio.jpg" alt="El escritorio de IslaUI con la isla, la barra, los widgets y el dock">
+</div>
+
+| Faro, el buscador | Archivos |
+|:---:|:---:|
+| ![Faro, el buscador de Isla](docs/faro.jpg) | ![Archivos de Isla](docs/archivos.jpg) |
+| **Pantalla de bloqueo** | **Apagar y reiniciar** |
+| ![La pantalla de bloqueo con el reloj sobre el mar](docs/bloqueo.jpg) | ![La pantalla para apagar y reiniciar deslizando](docs/apagar.jpg) |
+
+<div align="center">
+<sub>Las imágenes del centro de control, sus paneles y la pantalla de bloqueo son vistas con datos de ejemplo.</sub>
 </div>
 
 ## 💻 Requisitos
@@ -121,7 +151,8 @@ Pulsa **Meta+Mayús+Espacio**, o **Ctrl+Intro** en Faro. Le escribes y contesta 
 | Fedora KDE | ✅ Aquí se desarrolla y se usa |
 | CachyOS | ✅ En uso por usuarios (Plasma 6.8.4) |
 | Garuda Linux | ✅ En uso por usuarios (Plasma 6.8.4) |
-| Kubuntu 25.04+, KDE neon, Debian 13 | 🧪 Admitido, sin probar |
+| Debian 13 y Debian forky/sid | ✅ En uso por un colaborador (ThinkPad T480 y PC de escritorio) |
+| Kubuntu 25.04+, KDE neon | 🧪 Admitido, sin probar |
 | Arch y otras derivadas, openSUSE Tumbleweed | 🧪 Admitido, sin probar |
 | Kinoite, Bazzite, SteamOS y otros inmutables | ❌ Todavía no |
 
@@ -134,7 +165,7 @@ El instalador recomienda un perfil: **Completo**, **Equilibrado** o **Ligero**. 
 
 ## 🧹 Desinstalar
 
-Abre otra vez el instalador y pulsa **«Desinstalar IslaUI»**. Devuelve tu tema y el escritorio que tenías antes de colocar la barra (se pierden los cambios de paneles posteriores). Los paquetes instalados se quedan.
+Abre otra vez el instalador y pulsa **«Desinstalar IslaUI»**. Devuelve tu tema y el escritorio que tenías antes de colocar la barra (se pierden los cambios de paneles posteriores). Los paquetes instalados se quedan, y también tus notas y tus listas de Música, en `~/.local/share/islaui`.
 
 ## 🔒 Privacidad
 
@@ -170,7 +201,9 @@ bash construir.sh                         # generar instalador.sh
 
 ## 🤝 Colaboradores
 
-- Cesar Morales ([@cesarmoralesb20005-ctrl](https://github.com/cesarmoralesb20005-ctrl)): varios monitores, pantallas de 1366×768, escaneo Wi-Fi, IslaDrop, iconos del escritorio y pantalla de bloqueo.
+- Cesar Morales ([@cesarmoralesb20005-ctrl](https://github.com/cesarmoralesb20005-ctrl)): varios monitores, pantallas de 1366×768, escaneo Wi-Fi, IslaDrop, iconos del escritorio, pantalla de bloqueo y la idea de los avisos de dispositivos.
+- RhoBus: desinstalación sin pérdida de datos, tema GTK y voz opcional del asistente.
+- KDE: el delfín del icono de Dolphin es de [Dolphin](https://invent.kde.org/system/dolphin) (LGPL-3.0; Alessandro Longo y Darshan Phaldesai).
 - luis1558: descubrió y analizó los tirones del dock al ampliar los iconos.
 
 ## 📄 Licencia y marcas

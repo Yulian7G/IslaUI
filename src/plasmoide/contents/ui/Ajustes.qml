@@ -374,7 +374,26 @@ Window {
                         Desliza { id: tam; texto: "Tamaño de iconos"; desde: 36; hasta: 64; valor: win.o.dockTamano || 52; muestra: Math.round(actual) + " px"; onCambiado: (v) => win.put("dockTamano", Math.round(v)) }
                         Desliza { id: zoom; texto: "Ampliación"; desde: 0; hasta: 1; valor: win.o.dockZoom === undefined ? 0.55 : win.o.dockZoom; muestra: Math.round(actual * 100) + " %"; onCambiado: (v) => win.put("dockZoom", v.toFixed(2)) }
                         Desliza { id: cristal; texto: "Opacidad del cristal"; desde: 0.1; hasta: 0.9; valor: win.o.dockCristal || 0.3; muestra: Math.round(actual * 100) + " %"; onCambiado: (v) => win.put("dockCristal", v.toFixed(2)) }
-                        Fila { texto: "Esquivar ventanas"; nota: "Se esconde si una ventana lo tapa."; Interruptor { activo: win.o.dockEsquivar === true; onCambiar: (v) => win.put("dockEsquivar", v ? "1" : "0") } }
+                        Fila {
+                            texto: "Al pasar el cursor"
+                            Chips {
+                                Repeater {
+                                    model: [["Lupa", "lupa"], ["Ola", "ola"], ["Vivo", "vivo"], ["Luz", "luz"]]
+                                    Chip { required property var modelData; texto: modelData[0]; activo: (win.o.dockHover || "lupa") === modelData[1]; onPulsado: win.put("dockHover", modelData[1]) }
+                                }
+                            }
+                        }
+                        Fila {
+                            texto: "Animación al abrir apps"
+                            Chips {
+                                Repeater {
+                                    model: [["Brincos", "brincos"], ["Flotar", "flotar"], ["Salto", "salto"], ["Gelatina", "gelatina"]]
+                                    Chip { required property var modelData; texto: modelData[0]; activo: (win.o.dockAnim || "salto") === modelData[1]; onPulsado: win.put("dockAnim", modelData[1]) }
+                                }
+                            }
+                        }
+                        Fila { texto: "Siempre visible"; nota: "Las ventanas maximizadas quedan encima."; Interruptor { activo: win.o.dockFijo === true; onCambiar: (v) => win.put("dockFijo", v ? "1" : "0") } }
+                        Fila { visible: win.o.dockFijo !== true; texto: "Esquivar ventanas"; nota: "Se esconde si una ventana lo tapa."; Interruptor { activo: win.o.dockEsquivar === true; onCambiar: (v) => win.put("dockEsquivar", v ? "1" : "0") } }
                     }
                 }
 

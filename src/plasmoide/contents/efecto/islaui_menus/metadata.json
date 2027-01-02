@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Julian G"
+            }
+        ],
+        "Category": "Appearance",
+        "EnabledByDefault": false,
+        "Icon": "preferences-system-windows-effect-scale",
+        "Id": "islaui_menus",
+        "License": "MIT",
+        "Name": "Menús de IslaUI",
+        "Version": "1.0",
+        "Description": "Los menús crecen desde el puntero y se recogen al cerrarse"
+    },
+    "X-KDE-Ordering": 60,
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

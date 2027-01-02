@@ -1,12 +1,12 @@
 #!/bin/sh
-# Animaciones de ventanas propias: abrir/cerrar, minimizar y maximizar (efectos de KWin).  Uso: ventanas.sh poner|quitar
+# Animaciones de ventanas propias: abrir/cerrar, minimizar, maximizar y menús (efectos de KWin).  Uso: ventanas.sh poner|quitar
 aqui=$(cd "$(dirname "$0")" && pwd)
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
-ids="islaui_ventanas islaui_minimizar islaui_maximizar"
+ids="islaui_ventanas islaui_minimizar islaui_maximizar islaui_menus"
 efectos="$data/kwin/effects"
 antes="$cfg/dynamic-island/ventanas.antes"
-otros="scale fade glide squash magiclamp maximize"
+otros="scale fade glide squash magiclamp maximize fadingpopups"
 
 kwin() { busctl --user call org.kde.KWin /Effects org.kde.kwin.Effects "$1" s "$2" 2>/dev/null; }
 pon() {
@@ -35,7 +35,7 @@ plasma() {
     quitar
     for e in $otros; do
         v=$(kreadconfig6 --file kwinrc --group Plugins --key "${e}Enabled")
-        case "$e:$v" in *:true|scale:|squash:|maximize:) kwin loadEffect "$e" >/dev/null ;; esac
+        case "$e:$v" in *:true|scale:|squash:|maximize:|fadingpopups:) kwin loadEffect "$e" >/dev/null ;; esac
     done
     respetar_stage
 }

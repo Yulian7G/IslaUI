@@ -1,165 +1,226 @@
 [
- {
-  "version": "1.0",
-  "novedades": []
- },
- {
-  "version": "1.1",
-  "novedades": []
- },
- {
-  "version": "1.2",
-  "novedades": []
- },
- {
-  "version": "1.3",
-  "novedades": []
- },
- {
-  "version": "1.4",
-  "novedades": [
-   {
-    "color": "#6a5cff",
-    "titulo": "Nueva animación al actualizar",
-    "texto": "Un cuadro de luz rodea la versión mientras se busca y se instala."
-   },
-   {
-    "color": "#ff375f",
-    "titulo": "Sonido del cargador",
-    "texto": "Al conectar suena solo el de IslaUI y al desconectar hay silencio."
-   },
-   {
-    "color": "#14b8a6",
-    "titulo": "Actualización más fluida",
-    "texto": "El avance ya no se queda clavado mientras compila."
-   },
-   {
-    "color": "#30d158",
-    "titulo": "Rendimiento y estabilidad",
-    "texto": "Se mejoró el rendimiento y la estabilidad de IslaUI."
-   }
-  ]
- },
- {
-  "version": "1.5",
-  "novedades": [
-   {
-    "color": "#0a84ff",
-    "titulo": "Elige tu monitor",
-    "texto": "Con dos pantallas, decide en Configuración de Isla en cuál van la isla y el dock."
-   },
-   {
-    "color": "#ff9f0a",
-    "titulo": "Modo rescate",
-    "texto": "Si la isla falla y te quedas sin panel, vuelve uno y te pregunta si quieres restaurar IslaUI."
-   },
-   {
-    "color": "#14b8a6",
-    "titulo": "Reportar un problema",
-    "texto": "En Configuración de Isla, pestaña Sistema, crea un reporte para enviarlo."
-   },
-   {
-    "color": "#8e8e93",
-    "titulo": "Más estable",
-    "texto": "Se retiró Better Blur DX: ahora se usa el desenfoque de KDE."
-   },
-   {
-    "color": "#ff375f",
-    "titulo": "Desinstalar sin sustos",
-    "texto": "Al desinstalar, tu panel vuelve sin dejar la pantalla en negro."
-   },
-   {
-    "color": "#ffd60a",
-    "titulo": "Modo Ligero de verdad",
-    "texto": "El perfil Ligero ahora quita el desenfoque y simplifica las animaciones. Vuelve a elegirlo en Rendimiento."
-   },
-   {
-    "color": "#bf5af2",
-    "titulo": "Detalles pulidos",
-    "texto": "Redimensionar Terminal Isla es más fácil, y sin luz de teclado el centro de control ya no deja un hueco."
-   }
-  ]
- },
- {
-  "version": "1.6",
-  "novedades": [
-   {
-    "color": "#bf5af2",
-    "titulo": "Ecualizador en Música",
-    "texto": "Música tiene un ecualizador de 10 bandas con preajustes. Mientras está apagado, suena como siempre."
-   },
-   {
-    "color": "#30d158",
-    "titulo": "Soporte para Ethernet",
-    "texto": "La red por cable ya aparece en la píldora, el Centro de Control y Configuración."
-   },
-   {
-    "color": "#ff375f",
-    "titulo": "Gracias, Cesar Morales",
-    "texto": "Cesar Morales ayudó con esta versión. Gracias a él, IslaUI va mejor con dos monitores, Configuración ya no se traba al buscar redes Wi-Fi e IslaDrop ya no toma las contraseñas de tu gestor.",
-    "destacar": true
-   },
-   {
-    "color": "#64d2ff",
-    "titulo": "Varios monitores, con animación",
-    "texto": "La isla, el dock y los widgets salen y llegan con una animación al cambiar de pantalla, y las ventanas recuerdan su tamaño sin saltar de monitor. IslaStage puede tener una columna en cada pantalla."
-   },
-   {
-    "color": "#5e5ce6",
-    "titulo": "Un dock más cómodo",
-    "texto": "En el dock, con clic derecho abres otra ventana; el doble clic ya no abre dos y, si quieres, puede esquivar las ventanas que lo tapan (actívalo en Configuración)."
-   },
-   {
-    "color": "#ffd60a",
-    "titulo": "Renombrar en Archivos",
-    "texto": "Al renombrar en Archivos, los nombres largos se ven completos en varias líneas."
-   },
-   {
-    "color": "#8e8e93",
-    "titulo": "Detalles pulidos",
-    "texto": "Listas desplegables legibles, Dolphin sin franjas oscuras, menú propio en Notas y el cursor ya no se queda pegado en los bordes."
-   },
-   {
-    "color": "#30d158",
-    "titulo": "Respaldo de ajustes",
-    "texto": "Guarda y restaura tu configuración desde Configuración, IslaUI, Sistema.",
-    "dibujo": "respaldo"
-   },
-   {
-    "color": "#fa2d55",
-    "titulo": "Música de IslaUI",
-    "texto": "La nueva aplicación de Música de IslaUI: muy estética y potente.",
-    "dibujo": "musica"
-   },
-   {
-    "color": "#0a84ff",
-    "titulo": "Animaciones premium de IslaUI",
-    "texto": "Ahora con animaciones nuevas y hermosas en toda la interfaz. ¿Prefieres las de Plasma en tus ventanas? Cámbialo en IslaUI → Animaciones.",
-    "dibujo": "ventanas"
-   },
-   {
-    "color": "#35d6ff",
-    "titulo": "Fluidez que se siente",
-    "texto": "IslaUI está más optimizada: la barra gasta mucho menos al revisar la red, el volumen y la batería.",
-    "dibujo": "rayo"
-   },
-   {
-    "color": "#ff9f0a",
-    "titulo": "Convertir con clic derecho",
-    "texto": "Pasa imágenes a JPG o PNG y videos a MP4 sin abrir otra aplicación. Los videos muestran su porcentaje en la isla.",
-    "dibujo": "convertir"
-   },
-   {
-    "color": "#ffd60a",
-    "titulo": "Notas",
-    "texto": "Elige dónde escribir tus notas: Notas de Isla, la app propia de IslaUI, Google Keep u OneNote.",
-    "dibujo": "notas"
-   },
-   {
-    "color": "#a855f7",
-    "titulo": "Actualizaciones más claras",
-    "texto": "Antes de instalar ves qué trae cada versión, y puedes probar las betas si quieres."
-   }
-  ]
- }
+    {
+        "version": "1.0",
+        "novedades": []
+    },
+    {
+        "version": "1.1",
+        "novedades": []
+    },
+    {
+        "version": "1.2",
+        "novedades": []
+    },
+    {
+        "version": "1.3",
+        "novedades": []
+    },
+    {
+        "version": "1.4",
+        "novedades": [
+            {
+                "color": "#6a5cff",
+                "titulo": "Nueva animación al actualizar",
+                "texto": "Un cuadro de luz rodea la versión mientras se busca y se instala."
+            },
+            {
+                "color": "#ff375f",
+                "titulo": "Sonido del cargador",
+                "texto": "Al conectar suena solo el de IslaUI y al desconectar hay silencio."
+            },
+            {
+                "color": "#14b8a6",
+                "titulo": "Actualización más fluida",
+                "texto": "El avance ya no se queda clavado mientras compila."
+            },
+            {
+                "color": "#30d158",
+                "titulo": "Rendimiento y estabilidad",
+                "texto": "Se mejoró el rendimiento y la estabilidad de IslaUI."
+            }
+        ]
+    },
+    {
+        "version": "1.5",
+        "novedades": [
+            {
+                "color": "#0a84ff",
+                "titulo": "Elige tu monitor",
+                "texto": "Con dos pantallas, decide en Configuración de Isla en cuál van la isla y el dock."
+            },
+            {
+                "color": "#ff9f0a",
+                "titulo": "Modo rescate",
+                "texto": "Si la isla falla y te quedas sin panel, vuelve uno y te pregunta si quieres restaurar IslaUI."
+            },
+            {
+                "color": "#14b8a6",
+                "titulo": "Reportar un problema",
+                "texto": "En Configuración de Isla, pestaña Sistema, crea un reporte para enviarlo."
+            },
+            {
+                "color": "#8e8e93",
+                "titulo": "Más estable",
+                "texto": "Se retiró Better Blur DX: ahora se usa el desenfoque de KDE."
+            },
+            {
+                "color": "#ff375f",
+                "titulo": "Desinstalar sin sustos",
+                "texto": "Al desinstalar, tu panel vuelve sin dejar la pantalla en negro."
+            },
+            {
+                "color": "#ffd60a",
+                "titulo": "Modo Ligero de verdad",
+                "texto": "El perfil Ligero ahora quita el desenfoque y simplifica las animaciones. Vuelve a elegirlo en Rendimiento."
+            },
+            {
+                "color": "#bf5af2",
+                "titulo": "Detalles pulidos",
+                "texto": "Redimensionar Terminal Isla es más fácil, y sin luz de teclado el centro de control ya no deja un hueco."
+            }
+        ]
+    },
+    {
+        "version": "1.6",
+        "novedades": [
+            {
+                "color": "#bf5af2",
+                "titulo": "Ecualizador en Música",
+                "texto": "Música tiene un ecualizador de 10 bandas con preajustes. Mientras está apagado, suena como siempre."
+            },
+            {
+                "color": "#30d158",
+                "titulo": "Soporte para Ethernet",
+                "texto": "La red por cable ya aparece en la píldora, el Centro de Control y Configuración."
+            },
+            {
+                "color": "#ff375f",
+                "titulo": "Gracias, Cesar Morales",
+                "texto": "Cesar Morales ayudó con esta versión. Gracias a él, IslaUI va mejor con dos monitores, Configuración ya no se traba al buscar redes Wi-Fi e IslaDrop ya no toma las contraseñas de tu gestor.",
+                "destacar": true
+            },
+            {
+                "color": "#64d2ff",
+                "titulo": "Varios monitores, con animación",
+                "texto": "La isla, el dock y los widgets salen y llegan con una animación al cambiar de pantalla, y las ventanas recuerdan su tamaño sin saltar de monitor. IslaStage puede tener una columna en cada pantalla."
+            },
+            {
+                "color": "#5e5ce6",
+                "titulo": "Un dock más cómodo",
+                "texto": "En el dock, con clic derecho abres otra ventana; el doble clic ya no abre dos y, si quieres, puede esquivar las ventanas que lo tapan (actívalo en Configuración)."
+            },
+            {
+                "color": "#ffd60a",
+                "titulo": "Renombrar en Archivos",
+                "texto": "Al renombrar en Archivos, los nombres largos se ven completos en varias líneas."
+            },
+            {
+                "color": "#8e8e93",
+                "titulo": "Detalles pulidos",
+                "texto": "Listas desplegables legibles, Dolphin sin franjas oscuras, menú propio en Notas y el cursor ya no se queda pegado en los bordes."
+            },
+            {
+                "color": "#30d158",
+                "titulo": "Respaldo de ajustes",
+                "texto": "Guarda y restaura tu configuración desde Configuración, IslaUI, Sistema.",
+                "dibujo": "respaldo"
+            },
+            {
+                "color": "#fa2d55",
+                "titulo": "Música de IslaUI",
+                "texto": "La nueva aplicación de Música de IslaUI: muy estética y potente.",
+                "dibujo": "musica"
+            },
+            {
+                "color": "#0a84ff",
+                "titulo": "Animaciones premium de IslaUI",
+                "texto": "Ahora con animaciones nuevas y hermosas en toda la interfaz. ¿Prefieres las de Plasma en tus ventanas? Cámbialo en IslaUI → Animaciones.",
+                "dibujo": "ventanas"
+            },
+            {
+                "color": "#35d6ff",
+                "titulo": "Fluidez que se siente",
+                "texto": "IslaUI está más optimizada: la barra gasta mucho menos al revisar la red, el volumen y la batería.",
+                "dibujo": "rayo"
+            },
+            {
+                "color": "#ff9f0a",
+                "titulo": "Convertir con clic derecho",
+                "texto": "Pasa imágenes a JPG o PNG y videos a MP4 sin abrir otra aplicación. Los videos muestran su porcentaje en la isla.",
+                "dibujo": "convertir"
+            },
+            {
+                "color": "#ffd60a",
+                "titulo": "Notas",
+                "texto": "Elige dónde escribir tus notas: Notas de Isla, la app propia de IslaUI, Google Keep u OneNote.",
+                "dibujo": "notas"
+            },
+            {
+                "color": "#a855f7",
+                "titulo": "Actualizaciones más claras",
+                "texto": "Antes de instalar ves qué trae cada versión, y puedes probar las betas si quieres."
+            }
+        ]
+    },
+    {
+        "version": "1.7",
+        "novedades": [
+            {
+                "color": "#7d6bff",
+                "titulo": "Nuevo Centro de control",
+                "texto": "A pantalla completa: notificaciones grandes a la izquierda con un reloj, widgets al centro y controles a la derecha. Se abre con una animación suave y cada icono hace su propio gesto. En Configuración puedes apagar las animaciones o volver al clásico."
+            },
+            {
+                "color": "#bf5af2",
+                "titulo": "Nueva cara",
+                "texto": "Logo e icono nuevos, pantalla de inicio y de bloqueo sobre el mar, menú de apagado, sonidos propios y fondos nuevos."
+            },
+            {
+                "color": "#5e5ce6",
+                "titulo": "Instalador nuevo",
+                "texto": "Rediseñado, más animado y con un recorrido por lo nuevo."
+            },
+            {
+                "color": "#6a5cff",
+                "titulo": "Más controles",
+                "texto": "Elige la salida de sonido y el volumen de cada app, enciende la luz nocturna, graba la pantalla y comparte tu internet."
+            },
+            {
+                "color": "#0a84ff",
+                "titulo": "Wi-Fi y Bluetooth con más opciones",
+                "texto": "Desde el Centro de control ves los datos y la clave de tu red, entras a redes ocultas, olvidas redes y aparatos, envías archivos por Bluetooth y ves la batería de tus dispositivos."
+            },
+            {
+                "color": "#64d2ff",
+                "titulo": "Más widgets",
+                "texto": "Widgets nuevos para el escritorio: clima por horas y por semana, disco, reloj mundial, tu última nota, accesos a las apps de IslaUI, cuenta atrás y la fase de la luna."
+            },
+            {
+                "color": "#0a84ff",
+                "titulo": "Menús nuevos",
+                "texto": "El clic derecho en el escritorio y en las apps abre menús propios de IslaUI, con tarjetas y submenús que se deslizan."
+            },
+            {
+                "color": "#ff9f0a",
+                "titulo": "Reloj",
+                "texto": "Nueva app Reloj con reloj mundial, alarmas, cronómetro y temporizadores. Las alarmas suenan aunque la cierres y los temporizadores se ven en la isla."
+            },
+            {
+                "color": "#bf5af2",
+                "titulo": "Avisos de dispositivos",
+                "texto": "Al conectar o desconectar audífonos, bocinas, controles, mouse, teclado, celular o laptop, la Isla lo muestra con una animación y la batería. Se puede apagar en Configuración. Idea de Cesar Morales."
+            },
+            {
+                "color": "#ff9f0a",
+                "titulo": "No molestar",
+                "texto": "Las notificaciones de la Isla se callan también con el No molestar de Plasma, a pantalla completa o al duplicar la pantalla. Aporte de RhoBus."
+            },
+            {
+                "color": "#ff375f",
+                "titulo": "Gracias, RhoBus",
+                "texto": "RhoBus encontró y corrigió fallos al desinstalar, que ya no borra tus notas ni tus listas, e hizo opcional la voz del asistente. ¡Gracias!",
+                "destacar": true
+            }
+        ]
+    }
 ]

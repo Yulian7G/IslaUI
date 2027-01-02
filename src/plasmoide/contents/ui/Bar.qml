@@ -37,6 +37,11 @@ Window {
     transientParent: null
 
     property bool raised: false        // por encima de las ventanas
+    // Con el centro de control abierto, la copia de la fila de estado la releva: solo se quita esa
+    // parte (de "corte" en adelante). El fondo y lo demás se quedan, y el velo los cubre con su fundido;
+    // quitarlos de golpe dejaba asomar los botones de la ventana maximizada
+    property bool oculta: false
+    property real corte: 0
     readonly property bool solid: raised   // la isla usa los colores del tema mientras hay fondo
     LayerShell.Window.scope: "dock"
     LayerShell.Window.layer: raised ? LayerShell.Window.LayerTop : LayerShell.Window.LayerBottom
@@ -216,14 +221,19 @@ Window {
             Rectangle {
                 property bool isGlass: true
                 anchors.fill: parent
-                visible: bar.raised
+                visible: bar.raised && opacity > 0.01
                 color: Qt.alpha(Kirigami.Theme.backgroundColor, frost.ok ? 0.45 : 0.90)
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.alpha(Kirigami.Theme.textColor, 0.14) }
             }
-            Loader {
-                id: holder
-                anchors.fill: parent
-                sourceComponent: bar.island
+            Item {
+                width: bar.oculta && bar.corte > 0 ? bar.corte : parent.width
+                height: parent.height
+                clip: bar.oculta
+                Loader {
+                    id: holder
+                    width: content.width; height: content.height
+                    sourceComponent: bar.island
+                }
             }
         }
     }

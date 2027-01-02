@@ -5,7 +5,7 @@
 cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 aqui=$(cd "$(dirname "$0")" && pwd)
-latido="${XDG_CACHE_HOME:-$HOME/.cache}/islaui/latido"   # la isla lo toca cada 15 s
+latido="${XDG_CACHE_HOME:-$HOME/.cache}/islaui/latido"   # la isla lo toca cada 10 s
 rc="$cfg/plasma-org.kde.plasma.desktop-appletsrc"
 antes="$cfg/dynamic-island/appletsrc.antes"
 unidad="$cfg/systemd/user/islaui-rescate.service"
@@ -67,6 +67,14 @@ rescatar() {
     if a_la_vista; then return 0; fi
     if n=$(contar); then
         [ "$n" = 0 ] || return 0       # hay panel: se puede usar el equipo, no se toca nada
+        # un parón largo (equipo muy cargado): si la isla vuelve a latir, no hace falta rescatar
+        t=$(stat -c %Y "$latido" 2>/dev/null || echo 0)
+        sleep "${ISLAUI_CONFIRMA:-12}"
+        if [ "$(stat -c %Y "$latido" 2>/dev/null || echo 0)" != "$t" ]; then
+            mkdir -p "$data/islaui"
+            echo "$(date '+%F %T') La isla se detuvo un momento y volvió sola." >> "$data/islaui/rescate.log"
+            return 0
+        fi
         guion 'var p = new Panel; p.location = "bottom"; p.height = 44;
 p.addWidget("org.kde.plasma.kickoff");
 var t = p.addWidget("org.kde.plasma.icontasks");

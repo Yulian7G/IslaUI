@@ -23,7 +23,9 @@ for _d in (HERE, os.path.join(HERE, "..", "archivos")):
         sys.path.append(os.path.abspath(_d))
         break
 sys.path.insert(0, HERE)
+sys.path.append(os.path.normpath(os.path.join(HERE, "../../plasmoide/contents/scripts")))
 
+import menu_isla  # noqa: E402
 import terminal_core as tc  # noqa: E402
 from cristal import XDG_CONFIG, KWinGlass, cristal_glass_default  # noqa: E402
 
@@ -227,8 +229,16 @@ class Term(tc.TermView):
         m.addAction("Buscar…\tCtrl+Shift+F", self.win.search)
         m.addSeparator()
         m.addAction("Abrir esta carpeta", self.open_files)
+        fichas = [("Copiar", "copiar", "#2f7bff", self.copy, bool(self._norm_sel())),
+                  ("Pegar", "pegar", "#8a4be8", self.paste),
+                  ("Buscar", "buscar", "#e0489c", self.win.search),
+                  ("Ventana", "ventana", "#2e9d6a", self.win.new_window)]
+        for a in m.actions():
+            if a.text().split("\t")[0] in ("Copiar", "Pegar", "Buscar…"):
+                m.removeAction(a)
         m.addAction("Limpiar historial", self.clear_scrollback)
-        m.exec(self.mapToGlobal(pos))
+        menu_isla.mostrar(m, fichas, self.mapToGlobal(pos), tc.S.theme.fg,
+                          lambda v, r, radio: self.win.kwin.apply(v, r, radio, True))
 
     def _cursor_rect(self):
         scr = self.session.screen

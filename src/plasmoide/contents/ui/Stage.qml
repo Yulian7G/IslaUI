@@ -20,6 +20,11 @@ Window {
     property bool _sawPlaceholder: false
     property var groups: []                 // [{app, icon, wins: [{row, uuid, ratio}]}]
     property var hidden_: []                 // todas las guardadas, quepan o no en la columna
+    property var jefe: null                  // la isla: ahí viven las apps marcadas, para todas las columnas
+    readonly property var juntas: jefe ? jefe.stageJuntas : []
+    readonly property string juntasTexto: juntas.join(" ")
+    property bool acomoda: false             // al marcar una, se ponen lado a lado
+    onJuntasTextoChanged: { acomoda = jefe !== null && jefe.stageAcomodar; if (_wantVisible) guion("on"); Qt.callLater(rebuild) }
     readonly property int strip: 184
     // la pantalla de IslaUI, desde el primer momento. «Screen» dice otra hasta que la ventana queda
     // fijada: la columna salía con las ventanas de la otra pantalla y al instante se vaciaba
@@ -105,7 +110,8 @@ Window {
                 if (cx < zona.x || cx >= zona.x + zona.width || cy < zona.y || cy >= zona.y + zona.height) continue
             }
             var app = it.model.AppName || it.model.display || "?"
-            if (!by[app]) { by[app] = { app: app, icon: it.model.decoration, wins: [], onStage: false }; order.push(by[app]) }
+            var id = String(it.model.AppId || "").replace(/\.desktop$/, "")
+            if (!by[app]) { by[app] = { app: app, id: id, icon: it.model.decoration, wins: [], onStage: false }; order.push(by[app]) }
             if (it.model.IsMinimized !== true) by[app].onStage = true
             var l = it.model.WinIdList
             if (it.model.IsMinimized !== true && g && g.width > 0 && g.x < zona.x + strip - 8
@@ -113,7 +119,9 @@ Window {
                     && g.y < zona.y + zona.height && g.y + g.height > zona.y) over = true     // en otra pantalla no la tapa
             by[app].wins.push({ row: i, uuid: l && l.length ? String(l[0]) : "", ratio: g && g.width > 0 ? g.height / g.width : 0.62 })
         }
-        hidden_ = order.filter(function (a) { return !a.onStage })
+        // las marcadas siguen en la columna (arriba) aunque estén a la vista, para poder desmarcarlas
+        var fijas = order.filter(function (a) { return win.juntas.indexOf(a.id) >= 0 })
+        hidden_ = fijas.concat(order.filter(function (a) { return !a.onStage && win.juntas.indexOf(a.id) < 0 }))
         var next = hidden_.slice(0, Math.max(1, Math.floor((height - 40) / 150)))
         covered = over
         sync(next)
@@ -136,6 +144,31 @@ Window {
     ListModel { id: piles }
     Repeater { id: seen; model: tasks; delegate: Item { required property var model; visible: false } }
 
+    // la casilla de cada miniatura: marcarla la deja a la vista junto a lo que ya estás usando
+    function marcar(g) {
+        if (!jefe || !g.id) return
+        var l = juntas.slice(), i = l.indexOf(g.id)
+        if (i >= 0) {
+            l.splice(i, 1)
+            if (l.length === 1) l = []                 // una sola no acompaña a nadie
+            for (var k = 0; k < g.wins.length; k++) {  // la desmarcada vuelve a la columna
+                var idx = tasks.makeModelIndex(g.wins[k].row)
+                if (seen.itemAt(g.wins[k].row).model.IsMinimized !== true) tasks.requestToggleMinimized(idx)
+            }
+        } else {
+            l.push(g.id)
+            // junto con lo que está en escena en este monitor
+            for (var j = 0; j < seen.count; j++) {
+                var it = seen.itemAt(j)
+                if (!it || it.model.IsWindow !== true || it.model.IsMinimized === true) continue
+                var r = it.model.Geometry, id = String(it.model.AppId || "").replace(/\.desktop$/, "")
+                if (r && r.width > 0 && (r.x + r.width / 2 < zona.x || r.x + r.width / 2 >= zona.x + zona.width)) continue
+                if (id && l.indexOf(id) < 0) l.push(id)
+            }
+        }
+        jefe.stageAcomodar = i < 0
+        jefe.stageJuntas = l
+    }
     function show_(g) {
         // la última usada queda delante
         for (var i = g.wins.length - 1; i >= 0; i--) tasks.requestActivate(tasks.makeModelIndex(g.wins[i].row))
@@ -153,7 +186,12 @@ Window {
     }
     onPantallaChanged: reapuntar.restart()
     Timer { id: reapuntar; interval: 500; onTriggered: if (win._wantVisible) { win.guion("on"); win.rebuild() } }
-    function guion(on) { if (!extra) exec.connectSource("sh '" + scriptDir.replace(/'/g, "'\\''") + "/stage.sh' " + on + (on === "on" ? " " + pantalla : "") + " # " + Turno.s("stage:94")) }
+    function guion(on) {
+        if (extra) return
+        var antes = on === "on" ? "ISLA_JUNTAS='" + juntasTexto.replace(/[^A-Za-z0-9._ -]/g, "") + "' ISLA_ACOMODAR=" + (acomoda ? 1 : 0) + " " : ""
+        acomoda = false
+        exec.connectSource(antes + "sh '" + scriptDir.replace(/'/g, "'\\''") + "/stage.sh' " + on + (on === "on" ? " " + pantalla : "") + " # " + Turno.s("stage:94"))
+    }
     Component.onCompleted: { if (pinFn && targetScreen) pinFn(win, targetScreen); syncVisible(); guion("on"); Qt.callLater(rebuild) }
     // al apagarlo, las ventanas guardadas se quedan minimizadas: vuelven desde el dock cuando quieras
     function stop() { guion("off"); _wantVisible = false; syncVisible() }
@@ -250,6 +288,16 @@ Window {
                     style: Text.Outline; styleColor: "#80000000"
                 }
                 MouseArea { id: hit; anchors.fill: parent; hoverEnabled: true; onClicked: win.show_(pile.modelData) }
+                Rectangle {
+                    id: casilla
+                    readonly property bool puesta: win.juntas.indexOf(pile.modelData.id) >= 0
+                    width: 22; height: 22; radius: 11; x: 0; y: 0
+                    visible: !!win.jefe && !!pile.modelData.id && (puesta || hit.containsMouse || toque.containsMouse)
+                    color: puesta ? Kirigami.Theme.highlightColor : "#b3202028"
+                    border.width: 1.5; border.color: "#e6ffffff"
+                    Text { anchors.centerIn: parent; visible: casilla.puesta; text: "\u2713"; color: "white"; font.pixelSize: 13; font.weight: Font.Bold }
+                    MouseArea { id: toque; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true; onClicked: win.marcar(pile.modelData) }
+                }
                 }
         }
     }

@@ -7,6 +7,7 @@ Item {
     property bool appear: false
     property real ox: width / 2          // x del reloj dentro del panel
     property bool frosted: false
+    property bool justo: false           // en la rejilla de widgets: ocupa exactamente su casilla
     readonly property color fg: Kirigami.Theme.textColor
     readonly property color accent: Kirigami.Theme.highlightColor
     readonly property var loc: Qt.locale("es_MX")
@@ -53,7 +54,7 @@ Item {
         id: card
         property bool isGlass: true
         anchors.fill: parent
-        anchors.margins: 6
+        anchors.margins: cal.justo ? 0 : 6
         radius: 28
         color: Qt.alpha(Kirigami.Theme.backgroundColor, cal.frosted ? 0.42 : 0.94)
         border.width: 1
@@ -71,7 +72,7 @@ Item {
 
     // ---- hoy (al tocarlo se vuelve al mes actual)
     Column {
-        x: 26; y: 22
+        x: cal.justo ? 22 : 26; y: cal.justo ? 12 : 22
         opacity: c.fade(c.reveal(60))
         transform: Translate { y: -(1 - c.fade(c.reveal(60))) * 12 }
         Text { text: cal.cap(cal.loc.toString(cal.today, "dddd")); color: cal.accent; font.pixelSize: 14; font.weight: Font.Bold }
@@ -79,11 +80,11 @@ Item {
         TapHandler { onTapped: cal.goToday() }
     }
 
-    Rectangle { x: 24; y: 82; width: parent.width - 48; height: 1; color: Qt.alpha(cal.fg, 0.14); opacity: c.fade(c.reveal(90)) }
+    Rectangle { x: 24; y: cal.justo ? 66 : 82; width: parent.width - 48; height: 1; color: Qt.alpha(cal.fg, 0.14); opacity: c.fade(c.reveal(90)) }
 
     // ---- mes
     Item {
-        x: 20; y: 92; width: parent.width - 40; height: 32
+        x: 20; y: cal.justo ? 72 : 92; width: parent.width - 40; height: 32
         opacity: c.fade(c.reveal(120))
         Text {
             x: 6; anchors.verticalCenter: parent.verticalCenter
@@ -96,7 +97,7 @@ Item {
 
     readonly property real cw: (width - 36) / 7
     Row {
-        x: 18; y: 134
+        x: 18; y: cal.justo ? 110 : 134
         opacity: c.fade(c.reveal(160))
         Repeater {
             model: 7
@@ -113,7 +114,7 @@ Item {
     Item {
         id: days
         property real dx: 0
-        x: 18 + dx; y: 156; width: parent.width - 36
+        x: 18 + dx; y: cal.justo ? 130 : 156; width: parent.width - 36
         opacity: 1 - Math.abs(dx) / 24
         Repeater {
             model: 42
@@ -124,8 +125,8 @@ Item {
                 readonly property bool inMonth: date.getMonth() === cal.month
                 readonly property bool isToday: date.toDateString() === cal.today.toDateString()
                 readonly property real a: c.reveal(200 + Math.floor(index / 7) * 45)
-                x: (index % 7) * cal.cw; y: Math.floor(index / 7) * 33 - (1 - c.fade(a)) * 10
-                width: cal.cw; height: 33
+                x: (index % 7) * cal.cw; y: Math.floor(index / 7) * (cal.justo ? 31 : 33) - (1 - c.fade(a)) * 10
+                width: cal.cw; height: cal.justo ? 31 : 33
                 opacity: c.fade(a)
                 Rectangle {
                     anchors.centerIn: parent; width: 30; height: 30; radius: 15

@@ -20,6 +20,10 @@ if [ "$1" = on ]; then
         lista="$lista${lista:+, }{ x: $1, y: $2, width: $3, height: $4 }"
         shift 4
     done
+    # apps marcadas en la columna (solo caracteres de un identificador de app)
+    juntas=$(printf '%s' "$ISLA_JUNTAS" | tr -cd 'A-Za-z0-9._ -' | tr ' ' '\n' | sed '/^$/d; s/.*/"&"/' | paste -sd, -)
+    [ -z "$juntas" ] || sed -i "s/^var JUNTAS = \[\];/var JUNTAS = [$juntas];/" "$guion"
+    [ "$ISLA_ACOMODAR" != 1 ] || sed -i "s/^var ACOMODAR = false;/var ACOMODAR = true;/" "$guion"
     [ -z "$lista" ] || sed -i "s/^var PANTALLAS = \[\];/var PANTALLAS = [$lista];/" "$dir/contents/code/main.js" "$guion"
     efectos loadEffect s islaui_stage >/dev/null
     # la animación normal de minimizar solo se aparta si la nuestra cargó de verdad

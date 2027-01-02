@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Name": "Menú de IslaUI",
+        "Description": "Menú del escritorio de IslaUI",
+        "Icon": "islaui",
+        "Authors": [ { "Name": "Julian G" } ]
+    }
+}

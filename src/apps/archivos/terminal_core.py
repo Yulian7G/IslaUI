@@ -108,6 +108,7 @@ QMenu::item {{ padding: 4px 26px 4px 22px; margin: 0 5px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {css(QColor(10, 132, 255))}; color: white; }}
 QMenu::item:disabled {{ color: {css(self.secondary)}; }}
 QMenu::separator {{ height: 1px; background: {css(self.line)}; margin: 5px 12px; }}
+QMenu#IslaMenu {{ background: {css(QColor(menu.red(), menu.green(), menu.blue(), 132))}; border-radius: 20px; padding: 0; }}
 QToolTip {{ background: {css(menu)}; color: {css(self.fg)}; border: 1px solid {css(self.line)}; border-radius: 6px; padding: 4px 7px; }}
 QToolButton#CapBtn {{ border: none; border-radius: 13px; background: transparent; }}
 QToolButton#CapBtn:hover, QToolButton#CapBtn:pressed {{ background: {css(self.ctl_hover)}; }}
@@ -997,6 +998,14 @@ class TermView(QWidget):
         m.addAction("Seleccionar todo", self.select_all)
         m.addSeparator()
         m.addAction("Limpiar historial", self.clear_scrollback)
-        m.exec(self.mapToGlobal(pos))
+        fichas = [("Copiar", "copiar", "#2f7bff", self.copy, bool(self._norm_sel())),
+                  ("Pegar", "pegar", "#8a4be8", self.paste),
+                  ("Todo", "todo", "#e0489c", self.select_all),
+                  ("Limpiar", "basura", "#5a6478", self.clear_scrollback)]
+        for a in m.actions():
+            if a.text() in ("Copiar", "Pegar", "Seleccionar todo", "Limpiar historial"):
+                m.removeAction(a)
+        import menu_isla
+        menu_isla.mostrar(m, fichas, self.mapToGlobal(pos), S.theme.fg)
 
 

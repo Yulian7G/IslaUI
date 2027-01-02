@@ -141,7 +141,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
         Repeater {
-            model: ["Apariencia", "Dock", "Escritorio", "Fotos", "Concentración", "Sistema", "Rendimiento", "Animaciones"]
+            model: ["Apariencia", "Dock", "Escritorio", "Fotos", "Concentración", "Sistema", "Rendimiento", "Animaciones", "Centro de control"]
             delegate: Rectangle {
                 required property string modelData
                 required property int index
@@ -183,7 +183,60 @@ ColumnLayout {
         Si { label: "Sin desenfoque"; sub: "Fondos casi opacos. Es lo que más aligera."; activo: isla.o.sinBlur === true; onCambiar: v => isla.put("sinBlur", v ? "1" : "0") }
         Si { label: "Desenfoque suave"; sub: "Menos trabajo para la gráfica."; activo: isla.o.blurSuave === true; onCambiar: v => isla.put("blurSuave", v ? "1" : "0") }
         Si { label: "Animaciones más rápidas"; activo: isla.o.animRapidas === true; onCambiar: v => isla.put("animRapidas", v ? "1" : "0") }
+        TextRow {
+            width: parent.width; label: "Mar animado"
+            sub: isla.o.mar === "ahorro" ? "30 cuadros por segundo: gasta menos gráfica."
+                 : isla.o.mar === "quieto" ? "Sin movimiento: lo más ligero." : "A la velocidad de tu pantalla: el que más gráfica usa."
+            GSeg {
+                pairs: [["Fluido", "fluido"], ["Ahorro", "ahorro"], ["Quieto", "quieto"]]
+                value: isla.o.mar || "fluido"; onPicked: v => isla.put("mar", v)
+            }
+        }
         Si { label: "Fondos quietos en la Terminal"; sub: "Se aplica al abrirla de nuevo."; activo: isla.o.fondosQuietos === true; onCambiar: v => isla.put("fondosQuietos", v ? "1" : "0") }
+    }
+
+    // ----- Centro de control -----
+    Tarjeta {
+        de: 8; visible: isla.hay && isla.tab === 8
+        TextRow { width: parent.width; first: true; label: "Estilo"; sub: "Toca el que quieras usar." }
+        Item {
+            width: parent.width; height: 222
+            Row {
+                anchors.centerIn: parent; spacing: 18
+                Repeater {
+                    model: [["Nuevo de IslaUI", false, "Pantalla completa, con widgets"], ["Clásico", true, "Tarjeta bajo la barra"]]
+                    delegate: Column {
+                        id: centro
+                        required property var modelData
+                        readonly property bool clasico: modelData[1]
+                        readonly property bool sel: (isla.o.ccClasico === true) === clasico
+                        spacing: 6
+                        Rectangle {
+                            width: 248; height: 160; radius: 18; color: "transparent"
+                            border.width: 3; border.color: centro.sel ? Theme.accent : "transparent"
+                            scale: toca.pressed ? 0.95 : toca.containsMouse ? 1.03 : 1
+                            Behavior on border.color { ColorAnimation { duration: 220 } }
+                            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
+                            MuestraCentro {
+                                anchors.fill: parent; anchors.margins: 7
+                                clasico: centro.clasico
+                                movimiento: isla.o.ccAnimaciones !== false
+                                iconos: isla.o.ccIconos !== false
+                                activa: isla.tab === 8 && isla.visible
+                            }
+                            MouseArea { id: toca; anchors.fill: parent; hoverEnabled: true; onClicked: if (!centro.sel) isla.put("ccClasico", centro.clasico ? "1" : "0") }
+                        }
+                        Label { anchors.horizontalCenter: parent.horizontalCenter; text: centro.modelData[0] + (centro.sel ? "  ✓" : ""); color: centro.sel ? Theme.text : Theme.sub; font.weight: centro.sel ? Font.DemiBold : Font.Normal }
+                        Label { anchors.horizontalCenter: parent.horizontalCenter; text: centro.modelData[2]; color: Theme.sub; font.pointSize: Qt.application.font.pointSize * 0.85 }
+                    }
+                }
+            }
+        }
+    }
+    Tarjeta {
+        de: 8; orden: 1; visible: isla.hay && isla.tab === 8
+        Si { first: true; label: "Animación al abrir"; sub: "Los controles llegan con movimiento. Apagada, aparecen de golpe."; activo: isla.o.ccAnimaciones !== false; onCambiar: v => isla.put("ccAnimaciones", v ? "1" : "0") }
+        Si { visible: isla.o.ccClasico !== true; label: "Iconos animados"; sub: "Cada icono hace su gesto al aparecer y al tocarlo."; activo: isla.o.ccIconos !== false; onCambiar: v => isla.put("ccIconos", v ? "1" : "0") }
     }
 
     // ----- Animaciones -----
@@ -247,6 +300,28 @@ ColumnLayout {
                         Label { anchors.horizontalCenter: parent.horizontalCenter; text: estilo.modelData[2]; color: Theme.sub; font.pointSize: Qt.application.font.pointSize * 0.85 }
                     }
                 }
+            }
+        }
+    }
+
+    Tarjeta {
+        de: 7; orden: 2; visible: isla.hay && isla.tab === 7 && !!isla.o.arranque
+        TextRow {
+            width: parent.width; first: true; label: "Sonidos de sesión"; sub: "Al entrar y al salir."
+            GSeg {
+                pairs: [["IslaUI", "isla"], ["Plasma", "plasma"], ["Ninguno", "no"]]
+                value: isla.o.sonidoInicio || "isla"; onPicked: v => isla.put("sonidoInicio", v)
+            }
+        }
+    }
+    Tarjeta {
+        de: 7; orden: 1; visible: isla.hay && isla.tab === 7
+        Si { first: true; label: "Animaciones de los iconos"; sub: "Los iconos de Isla y de KDE se mueven al abrirlos en el dock."; activo: isla.o.dockIconos !== false; onCambiar: v => isla.put("dockIconos", v ? "1" : "0") }
+        TextRow {
+            width: parent.width; label: "Efecto al abrir las demás apps"; sub: "Con Salto o Flotar."
+            GSeg {
+                pairs: [["Onda", "onda"], ["Destello", "destello"], ["Ninguno", "nada"]]
+                value: isla.o.dockEfecto || "onda"; onPicked: v => isla.put("dockEfecto", v)
             }
         }
     }
@@ -357,7 +432,22 @@ ColumnLayout {
         Deslizar { id: tam; label: "Tamaño de iconos"; desde: 36; hasta: 64; valor: isla.o.dockTamano || 52; unidad: " px"; onCambiado: v => isla.put("dockTamano", Math.round(v)) }
         Deslizar { id: zoom; label: "Ampliación"; desde: 0; hasta: 1; paso: 0.01; mul: 100; unidad: " %"; valor: isla.o.dockZoom === undefined ? 0.55 : isla.o.dockZoom; onCambiado: v => isla.put("dockZoom", v.toFixed(2)) }
         Deslizar { id: cristal; label: "Opacidad del cristal"; desde: 0.1; hasta: 0.9; paso: 0.01; mul: 100; unidad: " %"; valor: isla.o.dockCristal || 0.3; onCambiado: v => isla.put("dockCristal", v.toFixed(2)) }
-        Si { label: "Esquivar ventanas"; sub: "Se esconde si una ventana lo tapa."; activo: isla.o.dockEsquivar === true; onCambiar: v => isla.put("dockEsquivar", v ? "1" : "0") }
+        TextRow {
+            width: parent.width; label: "Al pasar el cursor"
+            GSeg {
+                pairs: [["Lupa", "lupa"], ["Ola", "ola"], ["Vivo", "vivo"], ["Luz", "luz"]]
+                value: isla.o.dockHover || "lupa"; onPicked: v => isla.put("dockHover", v)
+            }
+        }
+        TextRow {
+            width: parent.width; label: "Animación al abrir apps"
+            GSeg {
+                pairs: [["Brincos", "brincos"], ["Flotar", "flotar"], ["Salto", "salto"], ["Gelatina", "gelatina"]]
+                value: isla.o.dockAnim || "salto"; onPicked: v => isla.put("dockAnim", v)
+            }
+        }
+        Si { label: "Siempre visible"; sub: "Las ventanas maximizadas se acomodan encima del dock."; activo: isla.o.dockFijo === true; onCambiar: v => isla.put("dockFijo", v ? "1" : "0") }
+        Si { visible: isla.o.dockFijo !== true; label: "Esquivar ventanas"; sub: "Se esconde si una ventana lo tapa."; activo: isla.o.dockEsquivar === true; onCambiar: v => isla.put("dockEsquivar", v ? "1" : "0") }
     }
 
     // ----- Escritorio -----
@@ -366,6 +456,10 @@ ColumnLayout {
         Si { first: true; label: "Miniatura de capturas"; activo: isla.o.capturas === true; onCambiar: v => isla.put("capturas", v ? "1" : "0") }
         Si { label: "Sonidos de IslaUI"; activo: isla.o.sonidos !== false; onCambiar: v => isla.put("sonidos", v ? "1" : "0") }
         TextRow { width: parent.width; label: "Widgets"; GButton { text: "Editar widgets"; onClicked: { isla.orden("@widgets"); isla.Window.window.showMinimized() } } }
+        TextRow {
+            width: parent.width; label: "Unidades del clima"
+            GSeg { pairs: [["°C y km/h", "metrico"], ["°F y millas", "ingles"]]; value: isla.o.unidades || "metrico"; onPicked: v => isla.put("unidades", v) }
+        }
     }
     Tarjeta {
         de: 2; orden: 1; visible: isla.hay && isla.tab === 2
@@ -427,7 +521,8 @@ ColumnLayout {
     // ----- Sistema -----
     Tarjeta {
         de: 5; visible: isla.hay && isla.tab === 5
-        Si { first: true; label: "IslaStage"; sub: "Tus ventanas recientes, a un lado."; activo: isla.o.stage === true; onCambiar: v => isla.put("stage", v ? "1" : "0") }
+        Si { first: true; label: "Avisos de dispositivos"; sub: "Audífonos, bocinas, controles, mouse, teclado, celular y laptop."; activo: isla.o.avisoDispositivos !== false; onCambiar: v => isla.put("avisoDispositivos", v ? "1" : "0") }
+        Si { label: "IslaStage"; sub: "Tus ventanas recientes, a un lado."; activo: isla.o.stage === true; onCambiar: v => isla.put("stage", v ? "1" : "0") }
         TextRow {
             width: parent.width; label: "Monitores de IslaStage"
             GSeg {

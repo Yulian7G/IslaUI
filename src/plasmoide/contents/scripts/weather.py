@@ -209,9 +209,18 @@ if len(sys.argv) > 1 and sys.argv[1] == "debug":
         print("Nombre del lugar:", place_name(*pos) or "(no se pudo obtener)")
     sys.exit(0)
 
+def unidades():
+    """«metrico» (°C, km/h) o «ingles» (°F, mph), según Configuración."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+    try:
+        return "ingles" if json.load(open(os.path.join(base, "islaui", "ajustes.json"))).get("unidades") == "ingles" else "metrico"
+    except Exception:
+        return "metrico"
+
+U = unidades()
 try:
     c = json.load(open(F_WX))
-    if time.time() - c["t"] < 600 and "hourly" in c and c.get("city") and not os.environ.get("DI_FORCE"):
+    if time.time() - c["t"] < 600 and "hourly" in c and c.get("city") and c.get("u", "metrico") == U and not os.environ.get("DI_FORCE"):
         show(c); sys.exit(0)
 except Exception:
     c = None
@@ -221,6 +230,8 @@ try:
          "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day"
          "&hourly=temperature_2m,weather_code,is_day,precipitation_probability"
          "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max") % (API, lat, lon)
+    if U == "ingles":
+        q += "&temperature_unit=fahrenheit&wind_speed_unit=mph"
     w = get(q)
     cur, hr, dy = w["current"], w["hourly"], w["daily"]
     hourly = []
@@ -231,7 +242,7 @@ try:
     for i in range(len(dy["time"])):
         daily.append({"date": dy["time"][i], "max": round(dy["temperature_2m_max"][i]), "min": round(dy["temperature_2m_min"][i]),
                       "c": dy["weather_code"][i], "p": (dy.get("precipitation_probability_max") or [0] * 9)[i] or 0})
-    d = {"t": time.time(), "temp": round(cur["temperature_2m"]), "code": cur["weather_code"], "day": cur.get("is_day", 1),
+    d = {"t": time.time(), "u": U, "temp": round(cur["temperature_2m"]), "code": cur["weather_code"], "day": cur.get("is_day", 1),
          "feels": round(cur.get("apparent_temperature", cur["temperature_2m"])), "hum": round(cur.get("relative_humidity_2m", 0)),
          "wind": round(cur.get("wind_speed_10m", 0)), "city": city, "src": src, "hourly": hourly, "daily": daily}
     json.dump(d, open(F_WX, "w"))

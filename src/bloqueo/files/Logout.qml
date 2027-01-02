@@ -1,12 +1,15 @@
 /*
- * Menú de apagado estilo iOS para Plasma 6  (Tahoe Power Menu)
+ * Menú de apagado de IslaUI: el mar al amanecer y botones de cristal.
  * Sustituye contents/logout/Logout.qml del paquete Look-and-Feel activo.
  * Contrato de ksmserver-logout-greeter: señales logoutRequested, haltRequested,
  * rebootRequested, suspendRequested(int), cancelRequested; contexto: maysd, canLogout, spdMethods.
  */
+import QtCore
 import QtQuick
 import QtQuick.Shapes
+import org.kde.plasma.plasma5support as P5Support
 import org.kde.plasma.private.sessions
+import "despedida.js" as Compartido
 
 Item {
     id: root
@@ -35,8 +38,10 @@ Item {
     function finish(sig) {
         if (leaving) return;
         leaving = true;
-        closeAnim.start();
         pending = sig;
+        // al salir de verdad, despedida; en lo demás, el menú solo se cierra
+        if (sig === "halt" || sig === "reboot" || sig === "logout") despedida.empezar(sig);
+        else closeAnim.start();
     }
     property string pending: ""
     function fire() {
@@ -56,19 +61,48 @@ Item {
     focus: true
     Keys.onEscapePressed: finish("cancel")
 
-    // ---- fondo ----
+    // ---- fondo: amanecer y mar en movimiento (las imágenes son las de la pantalla de inicio) ----
+    readonly property string imagenes: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/islaui/arranque/images/"
     Rectangle {
         id: dim
         anchors.fill: parent
-        color: Qt.rgba(0, 0, 0, 0.55)
+        color: "#080912"
         opacity: 0
+        clip: true
+
+        readonly property real k: Math.max(width / 1600, height / 1000)
+        readonly property real horizonte: height / 2 + 112 * k
+        property real fase: 0
+        NumberAnimation on fase { from: 0; to: 2 * Math.PI; duration: 8000; loops: Animation.Infinite; running: !despedida.visible }
+
+        Item {
+            id: escena
+            anchors.fill: parent
+            Rectangle { anchors.fill: parent; color: "#080912" }
+            Image { anchors.fill: parent; source: root.imagenes + "fondo.jpg"; fillMode: Image.PreserveAspectCrop }
+            ShaderEffect {
+                y: dim.horizonte
+                width: parent.width; height: parent.height - y
+                visible: height > 0
+                property real fase: dim.fase
+                property real proporcion: height > 0 ? width / height : 1
+                fragmentShader: root.imagenes + "mar.frag.qsb"
+            }
+        }
+        ShaderEffectSource {      // copia pequeña del fondo: es lo que desenfocan los botones
+            id: copia
+            sourceItem: escena
+            textureSize: Qt.size(Math.max(1, dim.width / 4), Math.max(1, dim.height / 4))
+            visible: false
+            smooth: true
+        }
         MouseArea { anchors.fill: parent; onClicked: root.finish("cancel") }
     }
 
     Rectangle {      // oscurecimiento extra mientras se desliza
         anchors.fill: parent
-        color: "black"
-        opacity: root.slide
+        color: "#06070d"
+        opacity: root.slide * 0.85
     }
 
     // ---- contenido ----
@@ -97,7 +131,6 @@ Item {
                 fade: powerPill.progress
                 visible: root.okShutdown
                 enabled: root.okShutdown
-                red: true
                 label: root.es ? "desliza para reiniciar" : "slide to restart"
                 d: "M20 12a8 8 0 1 1-2.6-5.9 M20 4v4.5h-4.5"
                 onActivated: root.finish("reboot")
@@ -148,12 +181,56 @@ Item {
             width: Math.round(64 * root.u); height: width
             Glass {
                 anchors.fill: parent
-                r: width / 2
                 hot: closeMa.pressed ? 2 : (closeMa.containsMouse ? 1 : 0)
             }
             Glyph { anchors.centerIn: parent; width: parent.width * 0.38; height: width; d: "M6 6l12 12 M18 6L6 18"; sw: 2.4 }
             MouseArea { id: closeMa; anchors.fill: parent; hoverEnabled: true; onClicked: root.finish("cancel") }
         }
+    }
+
+    // ---- despedida: dice lo que está pasando, con una animación para cada caso ----
+    P5Support.DataSource {
+        id: orden
+        engine: "executable"
+        onNewData: source => disconnectSource(source)
+    }
+    // las ventanas de los otros monitores se enteran por aquí
+    Timer { interval: 60; repeat: true; running: !despedida.visible; onTriggered: if (Compartido.motivo) despedida.mostrar(Compartido.motivo) }
+
+    Adios {
+        id: despedida
+        anchors.fill: parent
+        visible: false
+        opacity: 0
+        imagenes: root.imagenes
+
+        function mostrar(sig) {
+            motivo = sig;
+            t0 = Compartido.t0;
+            visible = true;
+            entrada.start();
+        }
+        function empezar(sig) {                        // solo la ventana donde se eligió
+            Compartido.t0 = Date.now();
+            Compartido.motivo = sig;
+            mostrar(sig);
+            var datos = decodeURIComponent(StandardPaths.writableLocation(StandardPaths.GenericDataLocation).toString().replace("file://", ""))
+                        .replace(/'/g, "'\\''") + "/islaui/arranque/";
+            var bin = datos + "islaui-arranque", ogg = datos + "cierre.ogg";
+            // la copia que se queda debajo: cuando Plasma cierre este menú, la pantalla no cambia
+            orden.connectSource("[ -x '" + bin + "' ] && systemd-run --user --collect --quiet --slice=session.slice "
+                + "--property=Before=plasma-kwin_wayland.service '" + bin + "' despedida " + sig + " " + Compartido.t0
+                + " '" + Qt.application.font.family.replace(/'/g, "") + "'");
+            // suena salvo que en los ajustes se haya elegido el de Plasma o ninguno
+            orden.connectSource("grep -qE '\"sonidoInicio\" *: *\"(plasma|no)\"' \"${XDG_CONFIG_HOME:-$HOME/.config}/islaui/ajustes.json\" 2>/dev/null || "
+                + "{ p=$(command -v pw-play || command -v paplay); [ -n \"$p\" ] && [ -f '" + ogg + "' ] && "
+                + "systemd-run --user --collect --quiet --slice=session.slice \"$p\" '" + ogg + "'; }");
+            salir.start();
+        }
+        // primero la animación entera y después se cierra
+        Timer { id: salir; interval: 2800; onTriggered: root.fire() }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.BlankCursor }      // ya no hay nada que tocar
+        NumberAnimation { id: entrada; target: despedida; property: "opacity"; to: 1; duration: 220; easing.type: Easing.OutCubic }
     }
 
     // ---- animaciones de entrada / salida ----
@@ -178,7 +255,6 @@ Item {
         id: sp
         property string label
         property string d
-        property bool red: false
         property bool big: false
         property real fade: 0
         signal activated()
@@ -190,7 +266,6 @@ Item {
         readonly property real knobSize: height - 2 * pad
         readonly property real travel: width - knobSize - 2 * pad
         readonly property real progress: Math.max(0, Math.min(1, (knob.x - pad) / travel))
-        readonly property color accent: red ? Qt.rgba(1, 0.23, 0.19, 1) : "white"
         property bool fired: false
 
         function go() {
@@ -200,7 +275,7 @@ Item {
             sp.activated();
         }
 
-        Glass { anchors.fill: parent; r: height / 2; tint: sp.red ? Qt.rgba(0.55, 0.04, 0.04, 0.55) : Qt.rgba(0, 0, 0, 0) }
+        Glass { anchors.fill: parent }
         
         // texto con destello que recorre de izquierda a derecha
         Item {
@@ -214,8 +289,8 @@ Item {
                 anchors.centerIn: parent
                 text: sp.label
                 font.pixelSize: Math.round((sp.big ? 32 : 28) * root.u)
-                font.weight: Font.Medium
-                color: sp.red ? Qt.rgba(1, 0.23, 0.19, 0.6) : Qt.rgba(1, 1, 1, 0.50)
+                font.weight: Font.Light
+                color: "#dcd8f6"
                 textFormat: Text.PlainText
             }
             Item {
@@ -234,21 +309,18 @@ Item {
                     y: base.y
                     text: sp.label
                     font: base.font
-                    color: sp.red ? Qt.rgba(1, 0.45, 0.42, 1) : "white"
+                    color: "white"
                     textFormat: Text.PlainText
                 }
             }
         }
 
         // perilla
-        Rectangle {
+        Item {
             id: knob
             x: sp.pad; y: sp.pad
             width: sp.knobSize; height: sp.knobSize
-            radius: width / 2
-            color: sp.red ? Qt.rgba(0.40, 0.04, 0.04, 1) : Qt.rgba(0.11, 0.11, 0.12, 1)
-            border.width: Math.max(2, Math.round(2.5 * root.u))
-            border.color: sp.red ? Qt.rgba(1, 0.23, 0.19, 0.9) : Qt.rgba(1, 1, 1, 0.85)
+            Glass { anchors.fill: parent; hot: drag.active ? 2 : 1 }
             Behavior on x {
                 enabled: !drag.active
                 NumberAnimation { duration: 380; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.04, 0, 0.08, 0.137, 0.12, 0.274, 0.173, 0.456, 0.227, 0.639, 0.28, 0.759, 0.347, 0.909, 0.413, 0.974, 0.48, 1.002, 0.56, 1.037, 0.64, 1.026, 0.72, 1.019, 0.813, 1.012, 0.907, 1, 1, 1] }
@@ -257,7 +329,6 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width * 0.44; height: width
                 d: sp.d
-                tint: sp.red ? Qt.rgba(1, 0.23, 0.19, 1) : "white"
                 sw: 2.1
             }
             DragHandler {
@@ -277,19 +348,37 @@ Item {
         }
     }
 
-    // Vidrio esmerilado oscuro: relleno translúcido para que se vea el desenfoque del fondo
+    // Cristal esmerilado: desenfoca el mar que tiene detrás (diseno/vidrio.frag)
     component Glass: Item {
         id: gs
-        property real r: 20
-        property color tint: Qt.rgba(0, 0, 0, 0)
         property int hot: 0          // 0 normal, 1 hover, 2 pulsado
-        Rectangle {
+        property point donde: Qt.point(0, 0)
+        property real escala: 1
+        FrameAnimation {             // sigue al botón mientras entra el menú o se desliza
+            running: gs.visible && !despedida.visible
+            onTriggered: {
+                var p = gs.mapToItem(dim, 0, 0), q = gs.mapToItem(dim, gs.width, 0)
+                gs.donde = p
+                gs.escala = gs.width > 0 ? (q.x - p.x) / gs.width : 1
+            }
+        }
+        ShaderEffect {
+            id: efecto
             anchors.fill: parent
-            radius: gs.r
-            color: Qt.rgba(0.20 + gs.hot * 0.06, 0.20 + gs.hot * 0.06, 0.22 + gs.hot * 0.06, 0.58)
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.10)
-            Rectangle { anchors.fill: parent; radius: parent.radius; color: gs.tint }
+            property var fondo: copia
+            property point origen: Qt.point(gs.donde.x / Math.max(1, dim.width), gs.donde.y / Math.max(1, dim.height))
+            property point parte: Qt.point(gs.width * gs.escala / Math.max(1, dim.width), gs.height * gs.escala / Math.max(1, dim.height))
+            property point radio: Qt.point(34 * root.u / Math.max(1, dim.width), 34 * root.u / Math.max(1, dim.height))
+            property point tam: Qt.point(gs.width, gs.height)
+            property real estado: gs.hot
+            fragmentShader: root.imagenes + "vidrio.frag.qsb"
+        }
+        Rectangle {                  // sin las imágenes de inicio instaladas, un cristal liso
+            anchors.fill: parent
+            visible: efecto.status === ShaderEffect.Error
+            radius: height / 2
+            color: gs.hot ? "#3dcdb8ff" : "#22cdb8ff"
+            border.width: 1; border.color: "#88cdb8ff"
         }
     }
 
@@ -306,7 +395,7 @@ Item {
             width: Math.round(92 * root.u); height: width
             scale: gbm.pressed ? 0.93 : 1
             Behavior on scale { NumberAnimation { duration: 120 } }
-            Glass { anchors.fill: parent; r: width / 2; hot: gbm.pressed ? 2 : (gbm.containsMouse ? 1 : 0) }
+            Glass { anchors.fill: parent; hot: gbm.pressed ? 2 : (gbm.containsMouse ? 1 : 0) }
             Glyph { anchors.centerIn: parent; width: parent.width * 0.40; height: width; d: gb.d; sw: 2 }
         }
         Text {

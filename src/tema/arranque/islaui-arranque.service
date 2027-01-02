@@ -1,12 +1,15 @@
 [Unit]
 Description=Pantalla de arranque de IslaUI
 PartOf=graphical-session.target
-After=plasma-kwin_wayland.service
+After=plasma-kwin_wayland.service wireplumber.service
 
 [Service]
 ExecStart=@BIN@
-Slice=background.slice
-RuntimeMaxSec=12
+# se ve y suena mientras carga la sesión: va con lo prioritario, no en segundo plano
+Slice=session.slice
+CPUWeight=900
+IOWeight=900
+RuntimeMaxSec=20
 
 [Install]
 WantedBy=plasma-core.target
