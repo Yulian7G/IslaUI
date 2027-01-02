@@ -13,6 +13,15 @@ import shlex
 import shutil
 import subprocess
 import sys
+
+def _fast_cli_exit():
+    args = sys.argv[1:]
+    head = args[:args.index("-e")] if "-e" in args else args
+    if any(a in ("-v", "-V", "--version") for a in head):
+        print("Terminal Isla 1.7")
+        raise SystemExit(0)
+
+_fast_cli_exit()
 import time
 import traceback
 
@@ -1021,6 +1030,9 @@ def parse_args(args):
             break
         elif a in ("-h", "--help"):
             print(__doc__)
+            raise SystemExit(0)
+        elif a in ("-v", "-V", "--version"):
+            print(f"{APP_NAME} 1.7")
             raise SystemExit(0)
         elif a in ("-p", "--profile"):
             i += 2
