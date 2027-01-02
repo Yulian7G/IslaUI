@@ -41,8 +41,9 @@ class _Ctx:
 
 S = _Ctx()
 
-ANSI_DARK = ["#2A2C35", "#FF6B6B", "#5FE3A1", "#FFD166", "#5AA9FF", "#C792EA", "#4FD6E6", "#D8DAE5",
-             "#6B6F80", "#FF8A8A", "#7CFFD4", "#FFE08A", "#82C1FF", "#DDB3FF", "#7FE9F5", "#FFFFFF"]
+# Paleta oficial de Isla (src/tema/konsole/Isla.colorscheme) para consistencia con Konsole
+ANSI_DARK = ["#28282E", "#FF5F57", "#30D158", "#FFBD2E", "#0A84FF", "#BF5AF2", "#5AC8FA", "#DCDCE2",
+             "#63636B", "#FF5F57", "#30D158", "#FFBD2E", "#0A84FF", "#BF5AF2", "#5AC8FA", "#FFFFFF"]
 ANSI_LIGHT = ["#1C1C1E", "#D7263D", "#12866B", "#A86E00", "#1F6FEB", "#8E44AD", "#0F8DA0", "#8A8F9C",
               "#5B5F6B", "#E5484D", "#1AA37A", "#C98A00", "#3B82F6", "#A855F7", "#14A3B8", "#3A3D46"]
 NAMES = ["black", "red", "green", "brown", "blue", "magenta", "cyan", "white"]
